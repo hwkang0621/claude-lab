@@ -3,6 +3,9 @@ name: claude-review
 # Runs Claude Code with a Claude subscription token.
 # Needs repo secret CLAUDE_CODE_OAUTH_TOKEN (created with `claude setup-token`).
 # If the secret is missing, the job says so and skips the Claude steps instead of failing.
+# Only the repo owner can start these jobs: PRs must come from a branch of this repo
+# opened by the owner, and @claude only answers the owner's own comments
+# on issues and PRs that the owner opened.
 
 on:
   pull_request:
@@ -18,7 +21,12 @@ permissions:
 
 jobs:
   review:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - name: Check for CLAUDE_CODE_OAUTH_TOKEN
@@ -49,7 +57,12 @@ jobs:
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
 
   mention:
-    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.comment.user.login == github.repository_owner
+    if: >-
+      github.event_name == 'issue_comment' &&
+      contains(github.event.comment.body, '@claude') &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.issue.user.login == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - name: Check for CLAUDE_CODE_OAUTH_TOKEN
