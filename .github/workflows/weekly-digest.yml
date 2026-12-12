@@ -1,7 +1,8 @@
 name: weekly-digest
 
 # Optional. Fridays 09:00 KST (00:00 UTC). Writes reports/YYYY-Www.md with the
-# tech-digest skill and opens a PR. Disabled until you enable it in the Actions tab.
+# tech-digest skill and opens a PR. Uses repo secret CLAUDE_CODE_OAUTH_TOKEN.
+# Off until you set repo variable ENABLE_WEEKLY_DIGEST to "true".
 
 on:
   schedule:
@@ -15,17 +16,13 @@ permissions:
 
 jobs:
   digest:
-    if: vars.AWS_REGION != '' && vars.BEDROCK_MODEL != ''
+    if: vars.ENABLE_WEEKLY_DIGEST == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-region: ${{ vars.AWS_REGION }}
       - uses: anthropics/claude-code-action@v1
         with:
-          use_bedrock: "true"
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           plugin_marketplaces: "./"
           plugins: "tech-digest@hwkang-claude-lab"
@@ -36,5 +33,4 @@ jobs:
             https://github.com/anthropics/claude-code/releases.
             Write the result to reports/$(date +%G-W%V).md and open a pull request.
           claude_args: >-
-            --model ${{ vars.BEDROCK_MODEL }}
             --allowedTools "WebFetch,Write,Bash(git:*),Bash(date:*)"

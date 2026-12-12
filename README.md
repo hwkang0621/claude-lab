@@ -23,5 +23,5 @@ for p in plugins/*/; do claude plugin validate "$p" --strict; done
 
 ## GitHub Actions
 - `validate.yml`: PR마다 매니페스트 검증
-- `claude-review.yml`: 개인 AWS Bedrock(OIDC)으로 PR 리뷰. `AWS_ROLE_TO_ASSUME` secret, `AWS_REGION`·`BEDROCK_MODEL` variable 필요
-- `weekly-digest.yml`: 금요일 주간 요약(선택)
+- `claude-review.yml`: Claude 구독 토큰으로 PR 리뷰, 코멘트의 `@claude` 응답. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
+- `weekly-digest.yml`: 금요일 주간 요약(선택). 같은 secret을 쓰고, `ENABLE_WEEKLY_DIGEST` variable을 `true`로 두면 켜짐
