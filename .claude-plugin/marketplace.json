@@ -1,0 +1,24 @@
+{
+  "name": "hwkang-claude-lab",
+  "description": "Personal Claude Code plugins for embedded Linux C/C++ daemon work",
+  "owner": {
+    "name": "hwkang0621"
+  },
+  "plugins": [
+    {
+      "name": "c-daemon-review",
+      "source": "./plugins/c-daemon-review",
+      "description": "Review skills and agents for C/C++ network daemons: libnl/netlink, GDBus/GVariant, child processes"
+    },
+    {
+      "name": "c-tooling",
+      "source": "./plugins/c-tooling",
+      "description": "Hooks that run clang-format after edits"
+    },
+    {
+      "name": "tech-digest",
+      "source": "./plugins/tech-digest",
+      "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short digest"
+    }
+  ]
+}
