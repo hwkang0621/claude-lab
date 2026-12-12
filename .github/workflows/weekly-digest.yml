@@ -1,0 +1,39 @@
+name: weekly-digest
+
+# Optional. Fridays 09:00 KST (00:00 UTC). Writes reports/YYYY-Www.md with the
+# tech-digest skill and opens a PR. Disabled until you enable it in the Actions tab.
+
+on:
+  schedule:
+    - cron: "0 0 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: anthropics/claude-code-action@v1
+        with:
+          use_bedrock: "true"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          plugin_marketplaces: "./"
+          plugins: "tech-digest@hwkang-claude-lab"
+          prompt: >-
+            /tech-digest:tech-digest weekly.
+            Sources: https://www.kernel.org/feeds/kdist.xml,
+            https://netdev.bots.linux.dev/net-next.html,
+            https://github.com/anthropics/claude-code/releases.
+            Write the result to reports/$(date +%G-W%V).md and open a pull request.
+          claude_args: >-
+            --model ${{ vars.BEDROCK_MODEL }}
+            --allowedTools "WebFetch,Write,Bash(git:*),Bash(date:*)"

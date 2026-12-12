@@ -1,0 +1,33 @@
+name: validate-plugins
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate marketplace
+        run: claude plugin validate . --strict
+      - name: Validate each plugin
+        run: |
+          set -e
+          for p in plugins/*/; do
+            echo "== $p"
+            claude plugin validate "$p" --strict
+          done
+      - name: Check hook scripts are executable
+        run: |
+          find plugins -path '*/scripts/*.sh' ! -perm -u+x -print | tee /tmp/bad
+          test ! -s /tmp/bad

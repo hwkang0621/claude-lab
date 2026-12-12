@@ -1,0 +1,11 @@
+{
+  "name": "c-daemon-review",
+  "displayName": "C Daemon Review",
+  "version": "0.1.0",
+  "description": "Review skills and agents for C/C++ network daemons: libnl/netlink, GDBus/GVariant, child processes",
+  "author": {
+    "name": "hwkang0621"
+  },
+  "license": "MIT",
+  "keywords": ["c", "netlink", "libnl", "gdbus", "gvariant", "review"]
+}
