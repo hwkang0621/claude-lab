@@ -18,7 +18,9 @@ permissions:
 
 jobs:
   digest:
-    if: vars.ENABLE_WEEKLY_DIGEST == 'true'
+    if: >-
+      vars.ENABLE_WEEKLY_DIGEST == 'true' &&
+      (github.event_name == 'schedule' || github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
