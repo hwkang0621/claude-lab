@@ -3,6 +3,7 @@ name: claude-review
 # Runs Claude Code on personal AWS Bedrock (OIDC, no long-lived keys).
 # Needs repo secret AWS_ROLE_TO_ASSUME (IAM role trusted for this repo) and
 # repo variable AWS_REGION. Set BEDROCK_MODEL to a model ID enabled in your account.
+# Until AWS_REGION and BEDROCK_MODEL are set, both jobs are skipped instead of failing.
 
 on:
   pull_request:
@@ -21,7 +22,7 @@ env:
 
 jobs:
   review:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false && vars.AWS_REGION != '' && vars.BEDROCK_MODEL != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +44,7 @@ jobs:
             --allowedTools "mcp__github_inline_comment__create_inline_comment"
 
   mention:
-    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.comment.user.login == github.repository_owner
+    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.comment.user.login == github.repository_owner && vars.AWS_REGION != '' && vars.BEDROCK_MODEL != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

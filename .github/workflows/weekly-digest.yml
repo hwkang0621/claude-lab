@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   digest:
+    if: vars.AWS_REGION != '' && vars.BEDROCK_MODEL != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
