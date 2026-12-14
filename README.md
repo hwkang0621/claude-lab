@@ -6,7 +6,7 @@
 | 이름 | 내용 |
 |---|---|
 | c-daemon-review | libnl/netlink, GVariant/GDBus 수명, fork/exec 자식 프로세스 리뷰 스킬과 에이전트 |
-| c-tooling | C/C++ 파일 수정 뒤 clang-format 자동 실행 hook (`.clang-format`이 있는 프로젝트만) |
+| c-tooling | c-format-guard hook: C/C++ 파일 수정 뒤 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
 | tech-digest | 커널, netdev, iproute2, Claude Code 소식을 짧게 요약하는 스킬 |
 
 ## 설치

@@ -1,4 +1,5 @@
 {
+  "description": "c-format-guard: clang-format after C/C++ edits, cppcheck before git commit",
   "hooks": {
     "PostToolUse": [
       {
@@ -6,7 +7,21 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/format.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/format.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/cppcheck-commit.sh",
+            "timeout": 120
           }
         ]
       }

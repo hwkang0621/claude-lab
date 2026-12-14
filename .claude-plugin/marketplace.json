@@ -13,7 +13,7 @@
     {
       "name": "c-tooling",
       "source": "./plugins/c-tooling",
-      "description": "Hooks that run clang-format after edits"
+      "description": "c-format-guard hooks: clang-format after C/C++ edits, cppcheck before git commit"
     },
     {
       "name": "tech-digest",
