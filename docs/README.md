@@ -23,5 +23,6 @@
 - [0003 리뷰 plugin은 읽기 전용, 스크립트를 돌리는 도구는 별도 plugin](adr/0003-read-only-review-vs-script-plugins.md) (채택)
 - [0004 plugin eval 정책](adr/0004-plugin-eval-policy.md) (채택)
 - [0005 RAG·MCP와 오케스트레이션 작업을 어디에 둘지](adr/0005-repo-placement-rag-orchestration.md) (제안)
+- [0006 주간 기술 요약은 tech-research 저장소에서 만든다](adr/0006-weekly-digest-in-tech-research.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.

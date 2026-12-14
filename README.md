@@ -39,4 +39,5 @@ claude plugin eval .                            # 플러그인 없이 돌린 결
 - `validate.yml`: PR마다 매니페스트 검증, `plugins/*/tests/test_*.py` 단위 테스트 실행
 - `evals.yml`: PR에서 바뀐 플러그인의 eval을 실행(플러그인을 켠 쪽만, 케이스당 2회, 점수 0.75 미만이면 실패). Actions 탭에서 수동 실행하면 플러그인을 고르고 플러그인 없는 비교도 돌릴 수 있음. `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자 PR에서만 돌아감
 - `claude-review.yml`: Claude 구독 토큰으로 PR 리뷰, 코멘트의 `@claude` 응답. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
-- `weekly-digest.yml`: 금요일 주간 요약(선택). 같은 secret을 쓰고, `ENABLE_WEEKLY_DIGEST` variable을 `true`로 두면 켜짐
+
+주간 기술 요약 보고서와 그 workflow는 비공개 저장소 `tech-research`로 옮겼습니다([ADR 0006](docs/adr/0006-weekly-digest-in-tech-research.md)). 그 저장소가 이 marketplace의 `tech-digest` plugin을 설치해서 씁니다.
