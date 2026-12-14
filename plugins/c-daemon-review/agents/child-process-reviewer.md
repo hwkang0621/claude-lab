@@ -1,6 +1,6 @@
 ---
 name: child-process-reviewer
-description: Reviews C/C++ daemon code that forks and supervises helper processes (fork/exec, SIGCHLD, waitpid, file descriptors). Use for changes that start, stop or restart child processes such as clatd or dnsmasq.
+description: Child-process reviewer for C/C++ daemons. Use proactively whenever the user asks to review, check or find problems in C/C++ code that calls fork(), vfork(), posix_spawn(), exec*(), waitpid() or kill(), or that handles SIGCHLD, including code pasted into the chat; pass it the code or the file paths. Covers starting, stopping and restarting helpers such as clatd or dnsmasq.
 tools: Read, Grep, Glob
 ---
 
