@@ -7,3 +7,6 @@ Review skills and a subagent for C network daemons on embedded Linux.
 - `child-process-reviewer` agent: checks fork/exec and supervision of child processes (async-signal-safety, close-on-exec, waitpid loops, restart limits, shutdown with SIGTERM then SIGKILL).
 
 All of them only read code. Ask Claude Code to review a file or diff with one of them.
+
+## Evals
+`evals/` holds `claude plugin eval` cases. From this folder, `claude plugin eval . --ablation none --runs 1` runs each case once (real Claude calls, so it uses your plan's usage).

@@ -1,0 +1,137 @@
+name: plugin-evals
+
+# Runs `claude plugin eval` for plugins that have an evals/ folder.
+# Each run is a real Claude call on the CLAUDE_CODE_OAUTH_TOKEN subscription,
+# so cost is kept small:
+# - pull requests: only plugins changed in the PR, plugin arm only (no baseline), 2 runs per case
+# - manual run: pick one plugin or all, and optionally add the no-plugin baseline
+# Like claude-review.yml, only the repo owner can start it.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+    paths:
+      - "plugins/**"
+      - ".github/workflows/evals.yml"
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Plugin folder under plugins/, or 'all'"
+        default: "all"
+      ablation:
+        description: "none = plugin only; with-without = also run without the plugin and report the difference"
+        type: choice
+        options: [none, with-without]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EVAL_MODEL: claude-sonnet-5-5
+  EVAL_THRESHOLD: "0.75"
+  EVAL_MAX_COST_USD: "3"
+
+jobs:
+  evals:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login == github.repository_owner &&
+       github.actor == github.repository_owner) ||
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check for CLAUDE_CODE_OAUTH_TOKEN
+        id: token
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLAUDE_CODE_OAUTH_TOKEN is not set; skipping evals"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - name: Pick plugins to evaluate
+        id: pick
+        if: steps.token.outputs.present == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          INPUT_PLUGIN: ${{ inputs.plugin }}
+        run: |
+          set -euo pipefail
+          with_evals() { for d in plugins/*/; do if [ -d "${d}evals" ]; then basename "$d"; fi; done; }
+          if [ "$EVENT" = "pull_request" ]; then
+            if git diff --name-only "$BASE" "$HEAD" | grep -qx '.github/workflows/evals.yml'; then
+              picked=$(with_evals)
+            else
+              changed=$(git diff --name-only "$BASE" "$HEAD" | awk -F/ '$1=="plugins"{print $2}' | sort -u)
+              picked=$(comm -12 <(echo "$changed") <(with_evals | sort))
+            fi
+          elif [ "${INPUT_PLUGIN:-all}" = "all" ]; then
+            picked=$(with_evals)
+          else
+            case "$INPUT_PLUGIN" in *[!a-z0-9-]*|"") echo "::error::bad plugin name"; exit 1;; esac
+            [ -d "plugins/$INPUT_PLUGIN/evals" ] || { echo "::error::plugins/$INPUT_PLUGIN has no evals/"; exit 1; }
+            picked=$INPUT_PLUGIN
+          fi
+          picked=$(echo $picked)
+          echo "plugins=$picked" >> "$GITHUB_OUTPUT"
+          echo "Plugins to evaluate: ${picked:-none}"
+      - uses: actions/setup-node@v4
+        if: steps.pick.outputs.plugins != ''
+        with:
+          node-version: 22
+      - name: Install Claude Code CLI
+        if: steps.pick.outputs.plugins != ''
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Run evals
+        if: steps.pick.outputs.plugins != ''
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PLUGINS: ${{ steps.pick.outputs.plugins }}
+          ABLATION: ${{ inputs.ablation || 'none' }}
+        run: |
+          set -uo pipefail
+          status=0
+          mkdir -p eval-out
+          for p in $PLUGINS; do
+            echo "::group::$p"
+            claude plugin eval "plugins/$p" \
+              --trust-plugin \
+              --ablation "$ABLATION" \
+              --model "$EVAL_MODEL" \
+              --threshold "$EVAL_THRESHOLD" \
+              --max-cost-usd "$EVAL_MAX_COST_USD" \
+              --no-publish \
+              --output-dir "eval-out/$p" 2>&1 | tee "eval-out/$p.log"
+            rc=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            {
+              echo "### $p (exit $rc)"
+              echo '```'
+              sed -n '/^CASE /,$p' "eval-out/$p.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" -eq 0 ] || status=1
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.pick.outputs.plugins != ''
+        with:
+          name: plugin-eval-results
+          path: eval-out/
+          retention-days: 14
