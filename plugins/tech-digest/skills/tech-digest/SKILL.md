@@ -64,7 +64,8 @@ Read the `ITEMS` the script kept. `BREAKING?` is a hint from keywords, not a ver
   net-next closing or opening, an incompatible iproute2 output or option change, a Claude Code change to skills,
   plugins, hooks, subagents or eval tooling that needs an edit in a plugin.
 - **Other items** (up to 5): the rest that touch the topics, most relevant first.
-- Leave out what the script dropped or put outside the window, and anything off-topic.
+- Leave out what the script dropped or put outside the window, and anything off-topic. Don't name those
+  items anywhere in the digest, not even to say they were left out; `## 출처` may give only their count.
 
 ## 4. Write
 
@@ -82,7 +83,8 @@ is not in the script's `ITEMS`.
 - a title line `# 주간 기술 동향 <ISO week> (<first day> ~ <last day>)`, using the script's `window` line;
 - after the items, `## 이번 주 흐름`: one or two sentences on what the week's items have in common, only from
   those items;
-- last, `## 출처`: the feeds or channels read and any source that could not be read.
+- last, `## 출처`: the feeds or channels read, any source that could not be read, and how many items were left
+  out (a count, no names or versions).
 
 When the request asks for a file (`reports/<week>.md` in GitHub Actions), write exactly that content to the file
 with Write and keep the chat reply to one line saying where it is.
