@@ -1,0 +1,11 @@
+{
+  "name": "selinux-tools",
+  "displayName": "SELinux Tools",
+  "version": "0.1.0",
+  "description": "Explain SELinux AVC denials and propose the smallest fix (relabel, boolean, port, minimal rule)",
+  "author": {
+    "name": "hwkang0621"
+  },
+  "license": "MIT",
+  "keywords": ["selinux", "avc", "audit", "refpolicy", "yocto", "dbus"]
+}
