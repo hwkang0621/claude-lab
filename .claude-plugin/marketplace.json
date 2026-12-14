@@ -24,6 +24,11 @@
       "name": "selinux-tools",
       "source": "./plugins/selinux-tools",
       "description": "selinux-avc-explain skill: explain AVC denials and propose the smallest fix"
+    },
+    {
+      "name": "yocto-tools",
+      "source": "./plugins/yocto-tools",
+      "description": "bitbake-helper skill: find why a BitBake build fails or a setting is ignored, and the smallest fix"
     }
   ]
 }
