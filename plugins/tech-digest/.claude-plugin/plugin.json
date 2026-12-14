@@ -1,11 +1,20 @@
 {
   "name": "tech-digest",
   "displayName": "Tech Digest",
-  "version": "0.1.0",
-  "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short digest",
+  "version": "0.2.0",
+  "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short daily or weekly digest",
   "author": {
     "name": "hwkang0621"
   },
   "license": "MIT",
-  "keywords": ["digest", "kernel", "netdev", "iproute2", "news"]
+  "keywords": [
+    "digest",
+    "kernel",
+    "netdev",
+    "iproute2",
+    "news",
+    "rss",
+    "atom",
+    "weekly-report"
+  ]
 }
