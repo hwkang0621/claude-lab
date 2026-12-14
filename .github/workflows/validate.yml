@@ -31,3 +31,11 @@ jobs:
         run: |
           find plugins -path '*/scripts/*.sh' ! -perm -u+x -print | tee /tmp/bad
           test ! -s /tmp/bad
+      - name: Run plugin script tests
+        run: |
+          set -e
+          for t in plugins/*/tests/test_*.py; do
+            [ -e "$t" ] || continue
+            echo "== $t"
+            python3 -I "$t"
+          done

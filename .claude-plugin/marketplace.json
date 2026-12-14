@@ -19,6 +19,11 @@
       "name": "tech-digest",
       "source": "./plugins/tech-digest",
       "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short digest"
+    },
+    {
+      "name": "selinux-tools",
+      "source": "./plugins/selinux-tools",
+      "description": "selinux-avc-explain skill: explain AVC denials and propose the smallest fix"
     }
   ]
 }

@@ -98,6 +98,22 @@ jobs:
       - name: Install Claude Code CLI
         if: steps.pick.outputs.plugins != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: Prepare sandbox for cases that need a shell
+        # A plugin opts in to extra tools with evals/.allow-tools (one tool per line).
+        # Granting Bash makes claude plugin eval run commands in its OS sandbox,
+        # which needs bubblewrap and socat, and Ubuntu 24.04 blocks the
+        # unprivileged user namespaces bubblewrap uses unless this sysctl is off.
+        if: steps.pick.outputs.plugins != ''
+        env:
+          PLUGINS: ${{ steps.pick.outputs.plugins }}
+        run: |
+          need=no
+          for p in $PLUGINS; do [ -s "plugins/$p/evals/.allow-tools" ] && need=yes; done
+          if [ "$need" = yes ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq bubblewrap socat
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          fi
       - name: Run evals
         if: steps.pick.outputs.plugins != ''
         env:
@@ -110,14 +126,30 @@ jobs:
           mkdir -p eval-out
           for p in $PLUGINS; do
             echo "::group::$p"
-            claude plugin eval "plugins/$p" \
+            target="plugins/$p"
+            allow=()
+            if [ -s "plugins/$p/evals/.allow-tools" ]; then
+              while IFS= read -r t; do
+                [ -z "$t" ] && continue
+                case "$t" in *[!A-Za-z0-9_\(\)\ \*\.:/-]*) echo "::error::bad tool in $p/evals/.allow-tools: $t"; exit 1;; esac
+                allow+=("$t")
+              done < "plugins/$p/evals/.allow-tools"
+              # The sandbox hides the runner's home directory, where the checkout lives,
+              # so shell-granted plugins are evaluated from a copy under /tmp.
+              rm -rf "/tmp/eval-plugins/$p"
+              mkdir -p /tmp/eval-plugins
+              cp -r "plugins/$p" "/tmp/eval-plugins/$p"
+              target="/tmp/eval-plugins/$p"
+            fi
+            claude plugin eval "$target" \
+              ${allow[@]+--allow-tools "${allow[@]}"} \
               --trust-plugin \
               --ablation "$ABLATION" \
               --model "$EVAL_MODEL" \
               --threshold "$EVAL_THRESHOLD" \
               --max-cost-usd "$EVAL_MAX_COST_USD" \
               --no-publish \
-              --output-dir "eval-out/$p" 2>&1 | tee "eval-out/$p.log"
+              --output-dir "$PWD/eval-out/$p" 2>&1 | tee "eval-out/$p.log"
             rc=${PIPESTATUS[0]}
             echo "::endgroup::"
             {
