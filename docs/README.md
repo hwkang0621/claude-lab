@@ -1,0 +1,27 @@
+# claude-lab 문서
+
+이 폴더는 무엇을 왜 만드는지 남기는 곳이에요. 코드보다 먼저 쓰고, 결정이 바뀌면 같이 고쳐요.
+
+| 폴더 | 담는 것 | 언제 쓰나 |
+|---|---|---|
+| [`specs/`](specs/) | 만들 것의 범위, 인터페이스, 완료 기준 | 새 plugin이나 MCP 서버처럼 설계가 필요한 일을 시작하기 전 |
+| [`adr/`](adr/) | 한 번 내린 결정과 그 이유(Architecture Decision Record) | 되돌리기 번거로운 선택을 했을 때 |
+
+## 상태 값
+- **spec:** `초안` → `확정`(사용자가 승인) → `구현됨` / `보류`
+- **ADR:** `제안` → `채택` / `기각` / `대체됨(ADR-NNNN)`
+
+결정한 사람을 적어 둬요. "사용자 결정"은 사용자가 직접 고른 것이고, "Claude 제안, PR 병합으로 채택"은 Claude가 제안하고 사용자가 해당 PR을 병합해 받아들인 것이에요. 아직 아무도 승인하지 않은 것은 `제안`이나 `초안`으로 둬요.
+
+## 목록
+### Specs
+- [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (초안)
+
+### ADR
+- [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
+- [0002 Claude 워크플로는 저장소 소유자만 시작한다](adr/0002-owner-only-claude-workflows.md) (채택)
+- [0003 리뷰 plugin은 읽기 전용, 스크립트를 돌리는 도구는 별도 plugin](adr/0003-read-only-review-vs-script-plugins.md) (채택)
+- [0004 plugin eval 정책](adr/0004-plugin-eval-policy.md) (채택)
+- [0005 RAG·MCP와 오케스트레이션 작업을 어디에 둘지](adr/0005-repo-placement-rag-orchestration.md) (제안)
+
+새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.

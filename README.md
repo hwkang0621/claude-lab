@@ -9,6 +9,10 @@
 | c-tooling | c-format-guard hook: C/C++ 파일 수정 뒤 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
 | tech-digest | 커널, netdev, iproute2, Claude Code 소식을 짧게 요약하는 스킬 |
 | selinux-tools | `selinux-avc-explain` 스킬: AVC 거부 로그를 파싱 스크립트로 정리하고, 원인과 가장 작은 수정(재라벨, boolean, 포트, 최소 규칙)을 제안 |
+| yocto-tools | `bitbake-helper` 스킬: Yocto/BitBake 빌드가 실패하거나 설정이 먹지 않는 이유를 로그 스캐너로 찾고 가장 작은 수정을 제안 |
+
+## 문서
+설계와 결정 기록은 [docs/](docs/README.md)에 있습니다. 새 플러그인이나 서버는 [docs/specs/](docs/specs/)에 spec을 먼저 쓰고, 굳어진 결정은 [docs/adr/](docs/adr/)에 남깁니다.
 
 ## 설치
 ```
