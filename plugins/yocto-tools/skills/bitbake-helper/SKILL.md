@@ -26,10 +26,12 @@ smallest change that fixes it.
 - A setting that "does nothing": ask for (or read) the lines where it is set (local.conf, the .bb, every .bbappend)
   and the Yocto release (`kirkstone`, `scarthgap` …), because syntax and tools changed in 3.4 (honister).
 
-## 2. Scan with the script
+## 2. Scan with the script (always, before answering)
 
-Run the scanner instead of reading the log by eye. It names the failed recipe and task, opens the task log when it
-is on this machine, pulls the first compiler/linker/tool errors and adds hints:
+Run the scanner on whatever the user gave, even when it is only a few lines and the cause looks obvious. It checks
+things that are easy to miss by eye: old override syntax in every pasted conf/recipe line, whether EXTERNALSRC is
+inherited and actually applied, the real failing task among many `ERROR:` lines, and the first tool error in the
+task log (which it opens when the log is on this machine). Base the answer on its output:
 
 ```
 python3 "${CLAUDE_SKILL_DIR}/scripts/bb_log_scan.py" build.log
