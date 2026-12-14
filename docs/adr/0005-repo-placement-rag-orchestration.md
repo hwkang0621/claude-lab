@@ -8,7 +8,7 @@
 ## 배경
 다음 작업은 두 갈래예요.
 1. 로컬 개발 문서를 검색하는 RAG를 MCP 서버로 만들어 Claude Code에 붙이기(BM25 → 임베딩 → hybrid).
-2. 여러 에이전트를 나눠 돌리는 오케스트레이션: Claude Code subagent와 Agent teams, Orca 같은 여러 인스턴스 관리 앱, opencode와 skill 공유, 나중에 A2A.
+2. 여러 에이전트를 나눠 돌리는 오케스트레이션: Claude Code subagent와 Agent teams, Orca(stablyai/orca, 사용자가 지목한 앱) 같은 여러 인스턴스 관리 앱, opencode와 skill 공유, 나중에 A2A.
 
 claude-lab은 지금 "설치해서 쓰는 plugin marketplace"이고, 스크립트는 표준 라이브러리만 쓰며, CI는 PR마다 돌아요. 새 작업이 이 성격에 맞는지 정해야 해요.
 
