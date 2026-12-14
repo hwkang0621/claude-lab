@@ -21,7 +21,17 @@ claude plugin validate . --strict
 for p in plugins/*/; do claude plugin validate "$p" --strict; done
 ```
 
+## 평가(eval)
+`c-daemon-review`와 `tech-digest`에는 `evals/` 폴더가 있습니다. 케이스 하나는 `evals/<case>/prompt.md`(Claude에게 보낼 요청과 턴 제한)와 `graders/*.md`(정규식이나 도구 호출로 채점)로 되어 있고, `claude plugin eval`로 돌립니다.
+```
+cd plugins/c-daemon-review
+claude plugin eval . --ablation none --runs 1   # 빠르게 한 번
+claude plugin eval .                            # 플러그인 없이 돌린 결과와 비교(Δ)
+```
+실행마다 실제 Claude 호출이라 구독 사용량이 듭니다. 결과는 `evals/results/`에 생기고 git에는 올라가지 않습니다.
+
 ## GitHub Actions
 - `validate.yml`: PR마다 매니페스트 검증
+- `evals.yml`: PR에서 바뀐 플러그인의 eval을 실행(플러그인을 켠 쪽만, 케이스당 2회, 점수 0.75 미만이면 실패). Actions 탭에서 수동 실행하면 플러그인을 고르고 플러그인 없는 비교도 돌릴 수 있음. `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자 PR에서만 돌아감
 - `claude-review.yml`: Claude 구독 토큰으로 PR 리뷰, 코멘트의 `@claude` 응답. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
 - `weekly-digest.yml`: 금요일 주간 요약(선택). 같은 secret을 쓰고, `ENABLE_WEEKLY_DIGEST` variable을 `true`로 두면 켜짐
