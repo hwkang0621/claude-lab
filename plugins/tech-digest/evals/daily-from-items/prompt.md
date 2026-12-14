@@ -1,10 +1,10 @@
 ---
-description: tech-digest should write a Korean digest with a 중요 section, keep only the links it was given, and drop CI noise and empty merges. The items are made-up test data on example.org.
+description: tech-digest should run its item script, then write a Korean digest with a 중요 section, keep only the links it was given, and drop CI noise and empty merges. The items are made-up test data on example.org.
 tags: [digest, smoke]
 runs: 2
-max_turns: 5
+max_turns: 8
 timeout_seconds: 240
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 ---
 
 Make today's tech digest from these items. They are all I have; don't look anything up.
