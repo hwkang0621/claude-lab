@@ -11,6 +11,7 @@ Personal Claude Code plugin marketplace (home use only; no work or company code 
   Extra tools a suite needs (e.g. `Bash`) go one per line in `evals/.allow-tools`; CI grants them.
 - `plugins/<name>/tests/test_*.py`: stdlib-only unit tests for plugin scripts; CI runs them with `python3 -I`.
 - `reports/`: digests written by `tech-digest`.
+- `docs/specs/`: design specs (`SPEC-NNN-*.md`); `docs/adr/`: decision records (`NNNN-*.md`). Index in `docs/README.md`.
 
 ## Rules
 - Plugin names are kebab-case and must not start with `claude-` or `anthropic-`.
@@ -19,3 +20,9 @@ Personal Claude Code plugin marketplace (home use only; no work or company code 
 - Bump `version` in plugin.json when a plugin changes, or installed copies won't update.
 - Before pushing: `claude plugin validate . --strict` and the same for each `plugins/*/`.
 - Branches: `feat/<plugin>-<change>`; one plugin per PR.
+
+## Docs
+- New plugin with a server, a new runtime, or a change to CI or repo layout: write or update a spec in `docs/specs/` first and get it marked 확정 before building.
+- Record settled decisions as ADRs in `docs/adr/` from `0000-template.md`; say who decided (the user, or proposed by Claude and merged by the user). Supersede, don't rewrite, an accepted ADR.
+- Docs are written in Korean.
+- Never commit document corpora, search indexes or model files; keep them under `~/.cache/claude-lab/`. Test fixtures are short, self-written text only.
