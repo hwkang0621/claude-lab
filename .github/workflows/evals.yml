@@ -173,6 +173,7 @@ jobs:
               --threshold "$EVAL_THRESHOLD" \
               --max-cost-usd "$EVAL_MAX_COST_USD" \
               --no-publish \
+              --keep-temp \
               --output-dir "$PWD/eval-out/$p" 2>&1 | tee "eval-out/$p.log"
             rc=${PIPESTATUS[0]}
             if [ "$rc" -ne 0 ] && [ -s "eval-out/$p/aggregate-result.json" ]; then

@@ -67,6 +67,29 @@ def _failing(node, path="$"):
             yield from _failing(value, f"{path}[{i}]")
 
 
+def show_trace(path: str, tail: int = 12) -> None:
+    """Last text fields of a run's trace.jsonl (needs --keep-temp, or the file is gone)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError as e:
+        print(f"(trace not readable: {e})")
+        return
+    found = []
+    for n, line in enumerate(lines):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        kind = event.get("type", "?") if isinstance(event, dict) else "?"
+        for sub, value in leaves(event, f"trace[{n}]({kind})"):
+            found.append((sub, value))
+    print(f"trace: {len(lines)} lines, last {min(tail, len(found))} text fields:")
+    for sub, value in found[-tail:]:
+        text = value if len(value) <= LIMIT else value[:LIMIT] + " ..."
+        print(f"{sub}:\n{text}\n")
+
+
 def main() -> int:
     with open(sys.argv[1], encoding="utf-8") as f:
         data = json.load(f)
@@ -74,8 +97,13 @@ def main() -> int:
     for path, node in runs[:MAX_RUNS]:
         print(f"--- {path} (score {node.get('score')}); keys: {', '.join(sorted(node))}")
         for sub, value in leaves(node, path):
+            if sub.endswith(".tracePath"):
+                continue
             text = value if len(value) <= LIMIT else value[:LIMIT] + " ..."
             print(f"{sub}:\n{text}\n")
+        trace = node.get("tracePath")
+        if isinstance(trace, str):
+            show_trace(trace)
     if not runs:
         print("no failing run found")
     return 0
