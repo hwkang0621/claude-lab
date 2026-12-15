@@ -5,6 +5,8 @@ name: plugin-evals
 # so cost is kept small:
 # - pull requests: only plugins changed in the PR, plugin arm only (no baseline), 2 runs per case
 # - manual run: pick one plugin or all, and optionally add the no-plugin baseline
+# A plugin with an MCP server (.mcp.json) gets uv, its evals/setup.sh is run first,
+# and evals/.real-servers lets the eval start that server for real.
 # Like claude-review.yml, only the repo owner can start it.
 
 on:
@@ -98,6 +100,18 @@ jobs:
       - name: Install Claude Code CLI
         if: steps.pick.outputs.plugins != ''
         run: npm install -g @anthropic-ai/claude-code
+      - name: Install uv for plugins with an MCP server
+        # A plugin with .mcp.json starts its server with `uv run --script` (ADR 0007).
+        if: steps.pick.outputs.plugins != ''
+        env:
+          PLUGINS: ${{ steps.pick.outputs.plugins }}
+        run: |
+          need=no
+          for p in $PLUGINS; do [ -f "plugins/$p/.mcp.json" ] && need=yes; done
+          if [ "$need" = yes ]; then
+            pipx install uv
+            uv --version
+          fi
       - name: Prepare sandbox for cases that need a shell
         # A plugin opts in to extra tools with evals/.allow-tools (one tool per line).
         # Granting Bash makes claude plugin eval run commands in its OS sandbox,
@@ -141,8 +155,16 @@ jobs:
               cp -r "plugins/$p" "/tmp/eval-plugins/$p"
               target="/tmp/eval-plugins/$p"
             fi
+            # A plugin opts in to starting its real MCP server (no mock) with
+            # evals/.real-servers, and prepares it (e.g. a fixture index) with evals/setup.sh.
+            real=()
+            if [ -e "plugins/$p/evals/.real-servers" ]; then real=(--allow-real-servers); fi
+            if [ -x "$target/evals/setup.sh" ]; then
+              "$target/evals/setup.sh" || { echo "::error::$p evals/setup.sh failed"; status=1; echo "::endgroup::"; continue; }
+            fi
             claude plugin eval "$target" \
               ${allow[@]+--allow-tools "${allow[@]}"} \
+              ${real[@]+"${real[@]}"} \
               --trust-plugin \
               --ablation "$ABLATION" \
               --model "$EVAL_MODEL" \

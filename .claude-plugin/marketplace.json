@@ -29,6 +29,11 @@
       "name": "yocto-tools",
       "source": "./plugins/yocto-tools",
       "description": "bitbake-helper skill: find why a BitBake build fails or a setting is ignored, and the smallest fix"
+    },
+    {
+      "name": "dev-docs",
+      "source": "./plugins/dev-docs",
+      "description": "Local developer docs search (man pages, kernel docs, libnl, GLib/GIO) as an MCP server with BM25 keyword search"
     }
   ]
 }
