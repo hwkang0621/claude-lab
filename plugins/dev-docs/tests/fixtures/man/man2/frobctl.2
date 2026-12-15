@@ -1,0 +1,29 @@
+.TH FROBCTL 2 2026-12-15 "Fake" "Fake System Calls"
+.SH NAME
+frobctl \- control a frobnicator device
+.SH SYNOPSIS
+.nf
+.B #include <sys/frob.h>
+.PP
+.BI "int frobctl(int " fd ", unsigned int " op ", void *" arg );
+.fi
+.SH DESCRIPTION
+.BR frobctl ()
+sends
+.I op
+to the frobnicator open on
+.IR fd .
+.TS
+l l.
+FROB_GET_SPIN	read the spin rate
+FROB_SET_SPIN	write the spin rate
+.TE
+.SH RETURN VALUE
+On success zero is returned. On error \-1 is returned and
+.I errno
+is set.
+.SH ERRORS
+.TP
+.B ENOTTY
+.I fd
+is not a frobnicator.

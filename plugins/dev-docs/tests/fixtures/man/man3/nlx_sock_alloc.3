@@ -1,0 +1,17 @@
+.TH NLX_SOCK_ALLOC 3 2026-12-15 "nlx 0.1"
+.SH NAME
+nlx_sock_alloc, nlx_sock_free \- allocate and free an nlx socket handle
+.SH SYNOPSIS
+.nf
+.BI "struct nlx_sock *nlx_sock_alloc(void);"
+.BI "void nlx_sock_free(struct nlx_sock *" sk );
+.fi
+.SH DESCRIPTION
+.BR nlx_sock_alloc ()
+returns a handle with a fresh sequence counter and the default buffer size of 32768 bytes.
+.PP
+.BR nlx_sock_free ()
+closes the socket and releases the handle. Passing NULL does nothing.
+.SH RETURN VALUE
+.BR nlx_sock_alloc ()
+returns NULL when memory runs out.

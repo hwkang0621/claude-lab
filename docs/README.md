@@ -15,7 +15,7 @@
 
 ## 목록
 ### Specs
-- [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (초안)
+- [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (확정, 1단계 구현 중)
 
 ### ADR
 - [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
@@ -23,5 +23,6 @@
 - [0003 리뷰 plugin은 읽기 전용, 스크립트를 돌리는 도구는 별도 plugin](adr/0003-read-only-review-vs-script-plugins.md) (채택)
 - [0004 plugin eval 정책](adr/0004-plugin-eval-policy.md) (채택)
 - [0005 RAG·MCP와 오케스트레이션 작업을 어디에 둘지](adr/0005-repo-placement-rag-orchestration.md) (제안)
+- [0007 MCP 서버는 공식 Python SDK를 PEP 723으로 선언하고 `uv run --script`로 띄운다](adr/0007-mcp-server-uv-script.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.

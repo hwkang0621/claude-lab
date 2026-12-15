@@ -1,0 +1,33 @@
+// Real-corpus questions for `dev-docs eval` on a machine that indexed man pages (manpages, manpages-dev),
+// kernel Documentation/networking + userspace-api/netlink, libnl sources and Gio/GLib .gir files.
+// Doc ids follow the man-pages 6.x layout and libnl git; `dev-docs eval` lists ids it cannot find.
+{"id": "id-01", "kind": "identifier", "lang": "en", "query": "rtnl_link_get_kernel", "relevant": ["libnl:lib/route/link.c#rtnl_link_get_kernel"]}
+{"id": "id-02", "kind": "identifier", "lang": "en", "query": "nl_socket_alloc", "relevant": ["libnl:lib/socket.c#nl_socket_alloc"]}
+{"id": "id-03", "kind": "identifier", "lang": "en", "query": "nl_recvmsgs_default", "relevant": ["libnl:lib/nl.c#nl_recvmsgs_default"]}
+{"id": "id-04", "kind": "identifier", "lang": "en", "query": "rtnl_addr_add", "relevant": ["libnl:lib/route/addr.c#rtnl_addr_add"]}
+{"id": "id-05", "kind": "identifier", "lang": "en", "query": "nl_cache_mngr_alloc", "relevant": ["libnl:lib/cache_mngr.c#nl_cache_mngr_alloc"]}
+{"id": "id-06", "kind": "identifier", "lang": "en", "query": "genl_ctrl_resolve", "relevant": ["libnl:lib/genl/ctrl.c#genl_ctrl_resolve"]}
+{"id": "id-07", "kind": "identifier", "lang": "en", "query": "g_dbus_proxy_call", "relevant": ["gir:Gio-2.0#g_dbus_proxy_call"]}
+{"id": "id-08", "kind": "identifier", "lang": "en", "query": "g_dbus_connection_call_sync", "relevant": ["gir:Gio-2.0#g_dbus_connection_call_sync"]}
+{"id": "id-09", "kind": "identifier", "lang": "en", "query": "g_variant_new", "relevant": ["gir:GLib-2.0#g_variant_new"]}
+{"id": "id-10", "kind": "identifier", "lang": "en", "query": "g_variant_get_child_value", "relevant": ["gir:GLib-2.0#g_variant_get_child_value"]}
+{"id": "id-11", "kind": "identifier", "lang": "en", "query": "waitpid WNOHANG", "relevant": ["man:wait.2#DESCRIPTION"]}
+{"id": "id-12", "kind": "identifier", "lang": "en", "query": "SOCK_CLOEXEC socket", "relevant": ["man:socket.2#DESCRIPTION"]}
+{"id": "id-13", "kind": "identifier", "lang": "en", "query": "RTM_NEWADDR ifaddrmsg", "relevant": ["man:rtnetlink.7#DESCRIPTION"]}
+{"id": "id-14", "kind": "identifier", "lang": "en", "query": "NLM_F_ACK", "relevant": ["man:netlink.7#DESCRIPTION", "libnl:netlink/netlink-kernel.h#NLM_F_ACK"]}
+{"id": "id-15", "kind": "identifier", "lang": "ko", "query": "rtnl_link_set_mtu 쓰는 법", "relevant": ["libnl:lib/route/link.c#rtnl_link_set_mtu"]}
+{"id": "nl-01", "kind": "natural", "lang": "en", "query": "reap zombie child processes without blocking", "relevant": ["man:wait.2#DESCRIPTION", "man:wait.2#NOTES"]}
+{"id": "nl-02", "kind": "natural", "lang": "en", "query": "close a file descriptor automatically when exec runs a new program", "relevant": ["man:open.2#DESCRIPTION", "man:fcntl.2#DESCRIPTION", "man:execve.2#DESCRIPTION"]}
+{"id": "nl-03", "kind": "natural", "lang": "en", "query": "which functions are safe to call inside a signal handler", "relevant": ["man:signal-safety.7#DESCRIPTION"]}
+{"id": "nl-04", "kind": "natural", "lang": "en", "query": "request an acknowledgement for a netlink message", "relevant": ["man:netlink.7#DESCRIPTION", "kernel:netlink/intro.rst#netlink-message-types", "kernel:netlink/intro.rst#request-types"]}
+{"id": "nl-05", "kind": "natural", "lang": "en", "query": "get notified when a network interface goes up or down", "relevant": ["man:rtnetlink.7#DESCRIPTION", "man:netlink.7#DESCRIPTION", "kernel:networking/operstates.rst#1-introduction", "kernel:netlink/intro.rst#multicast-notifications"]}
+{"id": "nl-06", "kind": "natural", "lang": "en", "query": "floating GVariant parameters consumed by a D-Bus proxy call", "relevant": ["gir:Gio-2.0#g_dbus_proxy_call", "gir:Gio-2.0#g_dbus_proxy_call_sync"]}
+{"id": "nl-07", "kind": "natural", "lang": "en", "query": "set the default timeout for D-Bus proxy method calls", "relevant": ["gir:Gio-2.0#g_dbus_proxy_set_default_timeout"]}
+{"id": "nl-08", "kind": "natural", "lang": "en", "query": "resolve a generic netlink family id from its name", "relevant": ["libnl:lib/genl/ctrl.c#genl_ctrl_resolve"]}
+{"id": "nl-09", "kind": "natural", "lang": "en", "query": "netlink spec yaml multicast groups", "relevant": ["kernel:netlink/specs.rst#mcast-groups", "kernel:netlink/c-code-gen.rst#multicast-groups"]}
+{"id": "nl-10", "kind": "natural", "lang": "en", "query": "what does a child process inherit from its parent after fork", "relevant": ["man:fork.2#DESCRIPTION"]}
+{"id": "ko-01", "kind": "natural", "lang": "ko", "query": "fork 후 자식 프로세스가 물려받는 것", "relevant": ["man:fork.2#DESCRIPTION"]}
+{"id": "ko-02", "kind": "natural", "lang": "ko", "query": "넷링크 소켓에서 멀티캐스트 그룹에 가입하는 방법", "relevant": ["man:netlink.7#DESCRIPTION", "libnl:lib/socket.c#nl_socket_add_memberships"]}
+{"id": "ko-03", "kind": "natural", "lang": "ko", "query": "SIGCHLD를 무시하면 좀비 프로세스가 남나", "relevant": ["man:wait.2#NOTES", "man:sigaction.2#NOTES"]}
+{"id": "ko-04", "kind": "natural", "lang": "ko", "query": "GDBus 비동기 호출 결과를 받는 함수", "relevant": ["gir:Gio-2.0#g_dbus_proxy_call_finish", "gir:Gio-2.0#g_dbus_connection_call_finish"]}
+{"id": "ko-05", "kind": "natural", "lang": "ko", "query": "시그널 핸들러 안에서 호출해도 안전한 함수 목록", "relevant": ["man:signal-safety.7#DESCRIPTION"]}
