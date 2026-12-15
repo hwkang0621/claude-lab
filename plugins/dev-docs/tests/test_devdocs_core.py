@@ -215,6 +215,12 @@ class IndexTest(unittest.TestCase):
         self.assertEqual(res["status"], "not_found")
         self.assertIn("man:nlxlink.7#NAME", res["similar"])
 
+    def test_get_doc_not_found_same_anchor(self):
+        # A path guessed without its top folder still points to the right chunk.
+        res = self.service.get_doc("libnl:lib/link.c#nlx_link_set_mtu")
+        self.assertEqual(res["status"], "not_found")
+        self.assertIn("libnl:libnlx/lib/link.c#nlx_link_set_mtu", res["similar"])
+
     def test_list_sources(self):
         res = self.service.list_sources()
         self.assertEqual(res["n_docs"], 27)

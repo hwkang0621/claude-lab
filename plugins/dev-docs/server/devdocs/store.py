@@ -176,8 +176,19 @@ class Index:
         return dict(zip(("doc_id", "title", "source", "text", "prev", "next"), row))
 
     def similar_ids(self, doc_id: str, limit: int = 5) -> list[str]:
-        prefix = doc_id.split("#")[0]
-        rows = self.db.execute("SELECT doc_id FROM docs WHERE doc_id LIKE ? ESCAPE '\\' LIMIT ?",
-                               (prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",
-                                limit)).fetchall()
-        return [r[0] for r in rows]
+        """Ids that share the anchor (the same function or section in another path) or the file."""
+        def like(text: str) -> str:
+            return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        prefix, _, anchor = doc_id.partition("#")
+        found: list[str] = []
+        patterns = []
+        if anchor:
+            patterns.append("%#" + like(anchor))
+        patterns.append(like(prefix) + "%")
+        for pattern in patterns:
+            rows = self.db.execute("SELECT doc_id FROM docs WHERE doc_id LIKE ? ESCAPE '\\' LIMIT ?",
+                                   (pattern, limit)).fetchall()
+            for (other,) in rows:
+                if other != doc_id and other not in found:
+                    found.append(other)
+        return found[:limit]

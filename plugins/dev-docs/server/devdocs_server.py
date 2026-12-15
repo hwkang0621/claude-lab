@@ -33,8 +33,9 @@ def build_server() -> tuple[FastMCP, Service]:
             "Local developer documentation: man pages (sections 2, 3, 7, 8), Linux kernel networking and "
             "netlink docs, libnl doc comments and GLib/GIO introspection data, whatever this machine indexed. "
             "Use search_docs to check API signatures, flags, errno values, netlink attributes and GLib "
-            "ownership (transfer) notes against the original text instead of memory, then get_doc to read "
-            "the chunk. Search with exact identifiers or English keywords."),
+            "ownership (transfer) notes against the original text instead of memory. Search snippets stop "
+            "at 300 characters, so call get_doc on the best match before you state a signature, return "
+            "value or rule, and quote it from there. Search with exact identifiers or English keywords."),
     )
 
     @mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
@@ -45,7 +46,8 @@ def build_server() -> tuple[FastMCP, Service]:
         k: Annotated[int, Field(ge=1, le=MAX_K, description="Number of results")] = DEFAULT_K,
     ) -> dict:
         """Keyword (BM25) search over the locally indexed developer docs. Returns doc_id, title, source,
-        score and the first 300 characters of each match. Read a match with get_doc."""
+        score and the first 300 characters of each match. The snippet is cut, so read the match with
+        get_doc before quoting return values, errors or ownership rules."""
         return service.search_docs(query, source, k)
 
     @mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
