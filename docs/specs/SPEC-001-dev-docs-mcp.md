@@ -78,7 +78,7 @@ plugins/dev-docs/
 ## 평가
 - **무료(Claude 없이):** `evals/retrieval/`의 질문으로 recall@5, MRR@10을 스크립트가 계산해요. CI에서는 픽스처 색인으로, 실제 코퍼스는 집 PC에서 돌려요.
 - **`claude plugin eval`:** Claude가 API 질문을 받았을 때 `mcp__plugin_dev-docs_devdocs__search_docs`를 부르는지(`tool_used` grader), 답에 원문의 함수 시그니처가 들어가는지(정규식). 질문은 픽스처에만 있는 가짜 API(`nlx_*`, `Frob*`)라서 기억으로는 맞힐 수 없어요. 트리거되면 안 되는 일반 질문 케이스 하나. [ADR 0004](../adr/0004-plugin-eval-policy.md)의 비용 상한을 따라요.
-- **CI에서 실제 서버 띄우기:** `claude plugin eval`은 기본(`--mocks record`)으로 mock이 없는 plugin MCP 서버를 띄우지 않아요. `evals/.real-servers` 파일이 있는 plugin만 CI가 `--allow-real-servers`를 붙이고, 그 전에 uv를 설치하고 `evals/setup.sh`로 픽스처 색인을 만들어요.
+- **CI에서 실제 서버 띄우기:** `claude plugin eval`은 기본(`--mocks record`)으로 mock이 없는 plugin MCP 서버를 띄우지 않아요. `evals/.real-servers` 파일이 있는 plugin만 CI가 `--allow-real-servers`를 붙이고, 그 전에 uv를 설치하고 `evals/setup.sh`로 픽스처 색인을 만들어요. 1단계 PR에서 확인한 것: 실제 서버가 뜨고 `search_docs`가 불려요. 다만 eval은 실행마다 HOME을 따로 만들어서 `~/.cache`의 색인이 안 보여요. 그래서 `setup.sh`가 색인 위치를 `DEV_DOCS_INDEX`로 넘기고, `.mcp.json`이 그 값을 서버 환경에 넣어요.
 
 ## 결정 필요
 1. ~~**MCP 서버 구현 방식**~~ **정함(사용자 결정, 2026-12-15):** (가) 공식 MCP Python SDK를 PEP 723 인라인 의존성으로 적고 `.mcp.json`에서 `uv run --script`로 실행. [ADR 0007](../adr/0007-mcp-server-uv-script.md).
@@ -93,5 +93,4 @@ plugins/dev-docs/
 - 남은 완료 기준: 집 PC 실제 색인에서 손으로 10개 확인.
 
 ## 확인하지 못한 것
-- CI(`claude plugin eval`)에서 실제 MCP 서버가 뜨는지: 1단계 PR의 eval 실행으로 처음 확인해요. eval의 Claude 프로세스에 `DEV_DOCS_INDEX`가 전달되는지 몰라서, `setup.sh`가 기본 위치(`~/.cache/claude-lab/dev-docs/`)에도 픽스처 색인을 만들어요.
 - 회사 공용 서버처럼 인터넷이 막힌 곳에서 첫 `uv run`이 SDK를 받을 수 있는지. 미리 `--selftest`로 캐시를 채워 두는 방법을 README에 적었어요.

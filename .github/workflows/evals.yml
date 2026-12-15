@@ -159,12 +159,22 @@ jobs:
             fi
             # A plugin opts in to starting its real MCP server (no mock) with
             # evals/.real-servers, and prepares it (e.g. a fixture index) with evals/setup.sh.
+            # setup.sh may write KEY=VALUE lines to $EVAL_ENV_FILE; they are set for the eval.
             real=()
             if [ -e "plugins/$p/evals/.real-servers" ]; then real=(--allow-real-servers); fi
+            envs=()
             if [ -x "$target/evals/setup.sh" ]; then
-              "$target/evals/setup.sh" || { echo "::error::$p evals/setup.sh failed"; status=1; echo "::endgroup::"; continue; }
+              envfile="$RUNNER_TEMP/eval-env-$p"
+              : > "$envfile"
+              EVAL_ENV_FILE="$envfile" "$target/evals/setup.sh" || { echo "::error::$p evals/setup.sh failed"; status=1; echo "::endgroup::"; continue; }
+              while IFS= read -r kv; do
+                [ -z "$kv" ] && continue
+                case "$kv" in [A-Z_]*=*) ;; *) echo "::error::bad line from $p setup.sh: $kv"; exit 1;; esac
+                case "${kv%%=*}" in *[!A-Z0-9_]*) echo "::error::bad name from $p setup.sh: $kv"; exit 1;; esac
+                envs+=("$kv")
+              done < "$envfile"
             fi
-            claude plugin eval "$target" \
+            env ${envs[@]+"${envs[@]}"} claude plugin eval "$target" \
               ${allow[@]+--allow-tools "${allow[@]}"} \
               ${real[@]+"${real[@]}"} \
               --trust-plugin \

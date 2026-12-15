@@ -2,7 +2,10 @@
   "mcpServers": {
     "devdocs": {
       "command": "uv",
-      "args": ["run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/server/devdocs_server.py"]
+      "args": ["run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/server/devdocs_server.py"],
+      "env": {
+        "DEV_DOCS_INDEX": "${DEV_DOCS_INDEX:-}"
+      }
     }
   }
 }
