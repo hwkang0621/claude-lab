@@ -11,6 +11,7 @@ All tools are read-only. Build the index with `dev-docs index` (devdocs_cli.py).
 
   uv run --script devdocs_server.py            # serve on stdio
   uv run --script devdocs_server.py --selftest # load the SDK and the index, print a summary, exit
+  uv run --script devdocs_server.py --index DIR  # use the index in DIR (evals, a second index)
 """
 import json
 import os
@@ -69,8 +70,16 @@ def build_server() -> tuple[FastMCP, Service]:
 
 
 def main() -> int:
+    args = sys.argv[1:]
+    if "--index" in args:
+        # Explicit index folder; wins over DEV_DOCS_INDEX and the default under ~/.cache.
+        i = args.index("--index")
+        if i + 1 >= len(args) or not args[i + 1]:
+            print("--index needs a folder", file=sys.stderr)
+            return 2
+        os.environ["DEV_DOCS_INDEX"] = args[i + 1]
     mcp, service = build_server()
-    if "--selftest" in sys.argv[1:]:
+    if "--selftest" in args:
         print(json.dumps(service.list_sources(), ensure_ascii=False)[:2000])
         return 0
     mcp.run("stdio")

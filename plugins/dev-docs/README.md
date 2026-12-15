@@ -85,6 +85,7 @@ re-index, because doc ids include it.
 - Retrieval quality: `dev-docs eval evals/retrieval/queries.jsonl` against your real index (recall@5, MRR@10
   by query kind; ids in the file assume Debian/Ubuntu paths), or
   `evals/retrieval/fixture-queries.jsonl` against the test fixtures.
-- Claude evals: `evals/` cases start the real server on the fixture index. Each eval run gets its own HOME,
-  so point the server at the index explicitly:
-  `RUNNER_TEMP=/tmp evals/setup.sh && DEV_DOCS_INDEX=/tmp/dev-docs-index claude plugin eval . --ablation none --runs 1 --allow-real-servers --allow-tools 'mcp__plugin_dev-docs_devdocs__*'`.
+- Claude evals: `evals/` cases start the real server on the fixture index. `claude plugin eval` gives each
+  run its own HOME and doesn't pass your environment to the server, so evaluate a copy whose `.mcp.json`
+  points at the index (CI does the same):
+  `cp -r . /tmp/dd && RUNNER_TEMP=/tmp EVAL_PATCH_MCP=1 /tmp/dd/evals/setup.sh && claude plugin eval /tmp/dd --ablation none --runs 1 --allow-real-servers --allow-tools 'mcp__plugin_dev-docs_devdocs__*'`.
