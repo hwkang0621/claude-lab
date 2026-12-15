@@ -1,58 +1,83 @@
 #!/usr/bin/env python3
-"""Print Claude's answers from runs that scored below 1 in a `claude plugin eval --json` result.
+"""Show what Claude answered in runs that scored below 1, from `claude plugin eval` results.
 
-The JSON layout is not documented, so this walks it: any object with a numeric "score" below 1
-is a failing run or case, and string fields under it whose key mentions message, response,
-answer or output are printed (cut to 1500 characters each).
+Reads aggregate-result.json (written to --output-dir). Its layout is not documented, so this walks
+it: an object with a numeric "score" below 1 that holds no scored children is a failing run. For each,
+string fields longer than 20 characters are printed (cut to 1500), so the answer a regex grader
+missed shows up in the CI log.
 """
 import json
 import sys
 
-KEYS = ("message", "response", "answer", "output", "text")
 LIMIT = 1500
+MAX_RUNS = 4
 
 
-def strings(node, path):
+def leaves(node, path, depth=0):
+    if depth > 6:
+        return
     if isinstance(node, dict):
         for key, value in node.items():
-            sub = f"{path}.{key}"
-            if isinstance(value, str) and any(k in key.lower() for k in KEYS) and len(value) > 20:
-                yield sub, value
-            elif isinstance(value, (dict, list)):
-                yield from strings(value, sub)
+            yield from leaves(value, f"{path}.{key}", depth + 1)
     elif isinstance(node, list):
-        for i, value in enumerate(node):
-            yield from strings(value, f"{path}[{i}]")
+        for i, value in enumerate(node[:50]):
+            yield from leaves(value, f"{path}[{i}]", depth + 1)
+    elif isinstance(node, str) and len(node) > 20:
+        yield path, node
+
+
+def has_scored_child(node):
+    for value in node.values():
+        items = value if isinstance(value, list) else [value]
+        if any(isinstance(x, dict) and isinstance(x.get("score"), (int, float)) for x in items):
+            return True
+    return False
 
 
 def failing(node, path="$"):
+    # Known layout: cases[i].arms.<arm>[j] is one run with its score.
+    if path == "$" and isinstance(node, dict) and isinstance(node.get("cases"), list):
+        found = False
+        for i, case in enumerate(node["cases"]):
+            arms = case.get("arms") if isinstance(case, dict) else None
+            if not isinstance(arms, dict):
+                continue
+            for arm, run_list in arms.items():
+                for j, run in enumerate(run_list if isinstance(run_list, list) else []):
+                    score = run.get("score") if isinstance(run, dict) else None
+                    if isinstance(score, (int, float)) and score < 1:
+                        found = True
+                        yield f"$.cases[{i}]({case.get('name') or case.get('id') or ''}).arms.{arm}[{j}]", run
+        if found:
+            return
+    yield from _failing(node, path)
+
+
+def _failing(node, path="$"):
     if isinstance(node, dict):
         score = node.get("score")
-        if isinstance(score, (int, float)) and score < 1 and not any(
-                isinstance(v, list) and any(isinstance(x, dict) and "score" in x for x in v)
-                for v in node.values()):
+        if isinstance(score, (int, float)) and score < 1 and not has_scored_child(node) \
+                and "aggregate" not in path:
             yield path, node
             return
         for key, value in node.items():
-            yield from failing(value, f"{path}.{key}")
+            yield from _failing(value, f"{path}.{key}")
     elif isinstance(node, list):
         for i, value in enumerate(node):
-            yield from failing(value, f"{path}[{i}]")
+            yield from _failing(value, f"{path}[{i}]")
 
 
 def main() -> int:
     with open(sys.argv[1], encoding="utf-8") as f:
         data = json.load(f)
-    shown = 0
-    for path, node in failing(data):
-        name = node.get("case") or node.get("name") or node.get("id") or path
-        print(f"--- {name} (score {node.get('score')})")
-        for sub, value in strings(node, path):
+    runs = list(failing(data))
+    for path, node in runs[:MAX_RUNS]:
+        print(f"--- {path} (score {node.get('score')}); keys: {', '.join(sorted(node))}")
+        for sub, value in leaves(node, path):
             text = value if len(value) <= LIMIT else value[:LIMIT] + " ..."
             print(f"{sub}:\n{text}\n")
-            shown += 1
-    if not shown:
-        print("no answer text found in the failing runs")
+    if not runs:
+        print("no failing run found")
     return 0
 
 

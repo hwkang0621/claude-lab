@@ -173,13 +173,12 @@ jobs:
               --threshold "$EVAL_THRESHOLD" \
               --max-cost-usd "$EVAL_MAX_COST_USD" \
               --no-publish \
-              --json "$PWD/eval-out/$p.json" \
               --output-dir "$PWD/eval-out/$p" 2>&1 | tee "eval-out/$p.log"
             rc=${PIPESTATUS[0]}
-            if [ "$rc" -ne 0 ] && [ -s "eval-out/$p.json" ]; then
+            if [ "$rc" -ne 0 ] && [ -s "eval-out/$p/aggregate-result.json" ]; then
               # Show what Claude answered in the runs that scored below 1, so a failing
               # regex grader can be checked from the log.
-              python3 -I .github/scripts/eval_failed_answers.py "eval-out/$p.json" || true
+              python3 -I .github/scripts/eval_failed_answers.py "eval-out/$p/aggregate-result.json" || true
             fi
             echo "::endgroup::"
             {
