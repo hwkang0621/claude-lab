@@ -84,13 +84,13 @@ plugins/dev-docs/
 1. ~~**MCP 서버 구현 방식**~~ **정함(사용자 결정, 2026-12-15):** (가) 공식 MCP Python SDK를 PEP 723 인라인 의존성으로 적고 `.mcp.json`에서 `uv run --script`로 실행. [ADR 0007](../adr/0007-mcp-server-uv-script.md).
 2. **plugin 이름:** `dev-docs`로 만들었어요(1단계 PR 병합으로 확정).
 3. **2단계 임베딩 모델과 런타임:** 다국어 소형 모델(ONNX) 후보를 1단계가 끝난 뒤 비교해서 정해요. 의존성이 무거우면 [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md)의 조건대로 서버를 별도 저장소로 옮길지 다시 봐요.
-4. **libnl 문서 형태:** 아직 열려 있어요. 1단계는 소스(헤더와 `.c`)의 `/** */` 주석을 읽는 `cdoc` 소스로 만들었고, 배포판 HTML 문서는 읽지 않아요. 집 PC에 libnl 소스나 문서가 어디 있는지 확인한 뒤 설정에 경로만 적으면 돼요.
+4. ~~**libnl 문서 형태**~~ **정함(2026-12-15, Claude 제안, 사용자가 README 반영 요청):** 웹 Doxygen 문서는 버전별로 어긋나는 경우가 있어서 넣지 않아요. 제품이 빌드하는 버전의 libnl 소스를 태그로 받아 `cdoc` 소스로 색인하고, 소스 이름과 폴더 이름에 버전을 넣어 결과에서 어느 버전인지 보이게 해요(plugin README).
 
 ## 1단계 결과(2026-12-15, 클라우드에서 측정)
 - 픽스처(가짜 문서 27조각): 질문 15개 recall@5 1.0, MRR@10 1.0. 단위 테스트 25개, 서버 stdio 테스트 4개 통과.
 - 실제 문서로 시험: Debian `manpages`·`manpages-dev` 패키지, `gir1.2-glib-2.0-dev`(Gio·GObject만 있고 `GLib-2.0.gir`은 없음), libnl git 소스, 커널 `Documentation/networking`·`userspace-api/netlink`. 15,725조각, 색인 약 40MB, 질의 평균 약 1.3ms.
 - `queries.jsonl` 30개: 전체 recall@5 0.70 / MRR@10 0.64, 식별자 0.87 / 0.79(놓친 2개는 이 시험에 없던 `GLib-2.0.gir`), 자연어 0.53 / 0.48, 한국어 0.33 / 0.27. 자연어·한국어가 낮은 것이 2단계(임베딩)를 하는 이유예요.
-- 남은 완료 기준: 집 PC 실제 색인에서 손으로 10개 확인, CI의 plugin eval 결과(아래).
+- 남은 완료 기준: 집 PC 실제 색인에서 손으로 10개 확인.
 
 ## 확인하지 못한 것
 - CI(`claude plugin eval`)에서 실제 MCP 서버가 뜨는지: 1단계 PR의 eval 실행으로 처음 확인해요. eval의 Claude 프로세스에 `DEV_DOCS_INDEX`가 전달되는지 몰라서, `setup.sh`가 기본 위치(`~/.cache/claude-lab/dev-docs/`)에도 픽스처 색인을 만들어요.

@@ -52,6 +52,11 @@ class ConfigTest(unittest.TestCase):
         srcs = config.parse_sources('[[sources]]\nname="k"\ntype="rst"\npaths=["docs"]\n', "/base")
         self.assertEqual(srcs[0].paths, ["/base/docs"])
 
+    def test_versioned_source_name(self):
+        text = '[[sources]]\nname="libnl-3.9"\ntype="cdoc"\npaths=["v"]\nexclude=["*/tests/*"]\n'
+        srcs = config.parse_sources(text, "/base")
+        self.assertEqual((srcs[0].name, srcs[0].exclude), ("libnl-3.9", ["*/tests/*"]))
+
     def test_errors(self):
         bad = [
             "",

@@ -45,10 +45,39 @@ Nothing leaves the machine: the server reads local files, has no network code, a
 
 ## Sources
 
-`dev-docs.toml` has one `[[source]]` per set of docs; `type` is `man`, `rst` (kernel `Documentation/`),
+`dev-docs.toml` has one `[[sources]]` table per set of docs; `type` is `man`, `rst` (kernel `Documentation/`),
 `cdoc` (`/** */` comments in C sources and headers, e.g. a libnl checkout) or `gir` (GObject
 introspection XML, e.g. `/usr/share/gir-1.0/Gio-2.0.gir`). Paths may use `~` and are relative to the config
 file. `DEV_DOCS_INDEX=<dir>` moves the index (tests and CI use it).
+
+### libnl at the version you use
+
+Index the libnl source at the release your product builds, not web Doxygen pages: those are generated
+from the same `/** */` comments but often lag behind or mix versions, and a stale page can give a wrong
+answer. The `cdoc` source reads the comments straight from `.c` and `.h` files.
+
+1. Find the version. In a Yocto build the recipe file name has it (`libnl_3.9.0.bb`), or run
+   `bitbake -e libnl | grep '^PV='`.
+2. Fetch that tag into a folder named after the version (tags look like `libnl3_9_0`):
+   ```
+   git clone --depth 1 --branch libnl3_9_0 https://github.com/thom311/libnl ~/docs/libnl-3.9.0
+   ```
+3. Add it to `~/.config/claude-lab/dev-docs.toml`, with the version in the source name:
+   ```
+   [[sources]]
+   name = "libnl-3.9"
+   type = "cdoc"
+   paths = ["~/docs/libnl-3.9.0"]
+   exclude = ["*/tests/*", "*/python/*"]
+   ```
+4. Run `dev-docs index` again.
+
+Each hit shows its version twice: in the source name and in the folder at the start of the path, e.g.
+`libnl-3.9:libnl-3.9.0/lib/route/link.c#rtnl_link_get_kernel`. For a second version, add another
+`[[sources]]` table and folder (`libnl-3.7`, `~/docs/libnl-3.7.0`). Both versions then answer the same
+query and share the top results, so index only the versions you need and narrow with
+`search_docs(source="libnl-3.7")` or `dev-docs search ... --source libnl-3.7`. If you rename the folder,
+re-index, because doc ids include it.
 
 ## Tests
 - Unit tests (standard library only): `python3 -I tests/test_devdocs_core.py`

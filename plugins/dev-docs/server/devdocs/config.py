@@ -37,11 +37,13 @@ sections = ["2", "3", "7", "8"]
 # paths = ["~/src/linux/Documentation/networking",
 #          "~/src/linux/Documentation/userspace-api/netlink"]
 
-# libnl doc comments from a local libnl source tree (/** ... */ before a function or macro).
+# libnl doc comments from a libnl checkout at the version you use (see the plugin README).
+# Keep the version in the name and folder: results then show which version a hit is from.
 # [[sources]]
-# name = "libnl"
+# name = "libnl-3.9"
 # type = "cdoc"
-# paths = ["~/src/libnl/include/netlink", "~/src/libnl/lib"]
+# paths = ["~/docs/libnl-3.9.0"]
+# exclude = ["*/tests/*", "*/python/*"]
 
 # GLib/GIO from GObject Introspection XML (needs libglib2.0-dev / gobject-introspection data).
 # [[sources]]
@@ -97,8 +99,8 @@ def parse_sources(text: str, base_dir: str) -> list[Source]:
         name = item.get("name")
         kind = item.get("type")
         paths = item.get("paths")
-        if not isinstance(name, str) or not name or not all(c.isalnum() or c in "-_" for c in name):
-            raise ConfigError(f"sources #{i}: name must be letters, digits, '-' or '_'")
+        if not isinstance(name, str) or not name or not all(c.isalnum() or c in "-_." for c in name):
+            raise ConfigError(f"sources #{i}: name must be letters, digits, '-', '_' or '.'")
         if name in seen:
             raise ConfigError(f"sources #{i}: duplicate name {name!r}")
         seen.add(name)
