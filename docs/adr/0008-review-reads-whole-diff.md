@@ -3,7 +3,7 @@
 - 상태: 제안
 - 날짜: 2026-12-16
 - 결정한 사람: Claude 제안 (리뷰가 제대로 도는지 확인해 달라는 사용자 요청), PR 병합으로 채택 예정
-- 관련: `.github/workflows/claude-review.yml`, [0001](0001-subscription-token-for-actions.md), [0002](0002-owner-only-claude-workflows.md)
+- 관련: [SPEC-002](../specs/SPEC-002-claude-pr-review.md), `.github/workflows/claude-review.yml`, [0001](0001-subscription-token-for-actions.md), [0002](0002-owner-only-claude-workflows.md)
 
 ## 배경
 `claude-review`는 공식 `code-review` plugin의 `/code-review --comment`를 불렀어요. 이 명령은 하위 agent 여러 개(조건 확인, 요약, 버그 탐지 2개, 검증)를 띄우는 절차인데, 2026-12-12~15의 실행 25번을 보면:
