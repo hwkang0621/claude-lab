@@ -6,6 +6,12 @@ name: claude-review
 # Only the repo owner can start these jobs: PRs must come from a branch of this repo
 # opened by the owner, and @claude only answers the owner's own comments
 # on issues and PRs that the owner opened.
+#
+# Review (ADR 0008): Claude reads the whole diff from the checkout with git, not a
+# truncated `gh pr diff`. Opening a PR (or marking it ready) reviews the whole PR;
+# each later push reviews only the new commits. Every run ends with a summary comment
+# that says which range, how many files and lines were read, and what was found,
+# so an empty review can be told apart from a review that read nothing.
 
 on:
   pull_request:
@@ -45,16 +51,64 @@ jobs:
         if: steps.token.outputs.present == 'true'
         with:
           fetch-depth: 0
+      - name: Work out what to review
+        id: range
+        if: steps.token.outputs.present == 'true'
+        env:
+          ACTION: ${{ github.event.action }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -eu
+          range="$BASE_SHA...$HEAD_SHA"
+          scope="PR 전체"
+          if [ "$ACTION" = "synchronize" ] && [ -n "$BEFORE_SHA" ] &&
+             git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null &&
+             git merge-base --is-ancestor "$BEFORE_SHA" "$HEAD_SHA"; then
+            range="$BEFORE_SHA..$HEAD_SHA"
+            scope="새로 push된 커밋"
+          fi
+          echo "range=$range" >> "$GITHUB_OUTPUT"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          echo "Reviewing $range ($scope)"
+          git diff --stat "$range" | tail -1
       - uses: anthropics/claude-code-action@v1
         if: steps.token.outputs.present == 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
-          plugins: "code-review@claude-plugins-official"
-          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            The repository is checked out in the working directory.
+            Review range: `${{ steps.range.outputs.range }}` (${{ steps.range.outputs.scope }}).
+
+            1. Run `git diff --stat <range>`, then read the change with `git diff <range>`.
+               If the output is long, read it file by file with `git diff <range> -- <path>`
+               until you have read every changed file. Never cut the diff short with head,
+               tail or a line limit, and do not skip files because the PR looks simple or
+               was written by Claude. Read CLAUDE.md, and use Read and Grep on nearby code
+               when a change depends on it.
+            2. Look for problems in the changed lines only:
+               - code that will fail to run, parse or import, or will clearly give wrong results
+               - security problems in the new code
+               - clear breaks of a CLAUDE.md rule (quote the rule)
+               Skip style, naming, missing tests and anything a linter catches.
+               Only report what you have checked and are confident about.
+            3. For each issue, post one inline comment on the changed line with
+               `mcp__github_inline_comment__create_inline_comment` (confirmed: true).
+               Write it in Korean: what is wrong, why, and the fix. Add a suggestion block
+               only when committing it fixes the issue completely.
+            4. Always finish with exactly one summary comment, written in Korean, posted with
+               `gh pr comment ${{ github.event.pull_request.number }} --body '<text>'`
+               (the whole text inside single quotes; line breaks are fine). It starts with `## 자동 리뷰`
+               and says: the range and scope reviewed, how many files and lines you read
+               (from --stat), how many issues you posted and on which files, or
+               "문제 없음" when there are none, and anything you could not check.
+               End it with a line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
           claude_args: >-
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --max-turns 60
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
 
   mention:
     if: >-
