@@ -2,6 +2,11 @@
 
 임베디드 Linux C/C++ 개발에 두루 쓰려고 직접 만들어 쓰는 Claude Code 플러그인 모음(marketplace)입니다.
 
+> **English:** A personal Claude Code plugin marketplace I build and use for embedded Linux C/C++ development:
+> review skills for network daemons (libnl/netlink, GDBus/GVariant, child processes), C/C++ formatting hooks,
+> SELinux and Yocto/BitBake helpers, a local developer-docs search server, and a tech news digest.
+> Install with `claude plugin marketplace add hwkang0621/claude-lab`. The docs are mostly in Korean.
+
 ## 플러그인
 | 이름 | 내용 |
 |---|---|
