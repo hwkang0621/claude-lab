@@ -8,32 +8,44 @@
     {
       "name": "c-daemon-review",
       "source": "./plugins/c-daemon-review",
-      "description": "Review skills and agents for C/C++ network daemons: libnl/netlink, GDBus/GVariant, child processes"
+      "description": "Review skills and agents for C/C++ network daemons: libnl/netlink, GDBus/GVariant, child processes",
+      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/c-daemon-review",
+      "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
       "name": "c-tooling",
       "source": "./plugins/c-tooling",
-      "description": "c-format-guard hooks: clang-format after C/C++ edits, cppcheck before git commit"
+      "description": "c-format-guard hooks: clang-format after C/C++ edits, cppcheck before git commit",
+      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/c-tooling",
+      "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
       "name": "tech-digest",
       "source": "./plugins/tech-digest",
-      "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short daily or weekly digest"
+      "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short daily or weekly digest",
+      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/tech-digest",
+      "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
       "name": "selinux-tools",
       "source": "./plugins/selinux-tools",
-      "description": "selinux-avc-explain skill: explain AVC denials and propose the smallest fix"
+      "description": "selinux-avc-explain skill: explain AVC denials and propose the smallest fix",
+      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/selinux-tools",
+      "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
       "name": "yocto-tools",
       "source": "./plugins/yocto-tools",
-      "description": "bitbake-helper skill: find why a BitBake build fails or a setting is ignored, and the smallest fix"
+      "description": "bitbake-helper skill: find why a BitBake build fails or a setting is ignored, and the smallest fix",
+      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/yocto-tools",
+      "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
       "name": "dev-docs",
       "source": "./plugins/dev-docs",
-      "description": "Local developer docs search (man pages, kernel docs, libnl, GLib/GIO) as an MCP server with BM25 keyword search"
+      "description": "Local developer docs search (man pages, kernel docs, libnl, GLib/GIO) as an MCP server with BM25 keyword search",
+      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/dev-docs",
+      "repository": "https://github.com/hwkang0621/claude-lab"
     }
   ]
 }
