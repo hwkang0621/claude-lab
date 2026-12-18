@@ -80,12 +80,17 @@ Read the `ITEMS` the script kept. `BREAKING?` is a hint from keywords, not a ver
   plugins, hooks, subagents or eval tooling that needs an edit in a plugin.
 - **업무에 닿는 변화** (weekly, up to 5): items on the reader's own stack, in the focus file's keywords when there is
   one: `mobile-datapath`, `netfilter`, `ebpf`, `netlink`, `iproute2` (with `tc`), and kernel or net-next items that
-  carry them. Put a breaking one under 중요 instead, not in both.
+  carry them. Put a breaking one under 중요 instead, not in both. Only items whose 영향 you can state go here,
+  even as a "가능성"; an item on these topics that would read "직접 영향은 없어 보임" (another vendor's modem driver,
+  a fix for hardware the reader doesn't use) goes to the other items instead.
 - **AI 동향과 업무 활용** (weekly, up to 5): `claude-code`, `ai-agents` and plugin items that bring something new
   the reader could use: a new feature, a protocol change, a plugin people are adopting. Plain bug-fix releases go
   to the other items.
 - **Other items** (up to 5): the rest that touch the topics, most relevant first. In a daily digest all non-중요
   items go here.
+- Popular plugin repositories from a search are kept only when they help with software development (coding,
+  review, testing, context or agent tooling). Leave out plugins for other fields, such as marketing, sales or
+  design, as off-topic.
 - Leave out what the script dropped or put outside the window, and anything off-topic. Don't name those
   items anywhere in the digest, not even to say they were left out; `## 출처` may give only their count.
 
@@ -108,7 +113,7 @@ is not in the script's `ITEMS`.
    `- 무엇이 바뀌었나:` what the item itself says changed;
    `- 영향:` what it can change for a daemon that configures addresses, routes, rules, qdiscs, firewall rules or
    a cellular datapath (parsing `ip`/`tc`/`nft` output, netlink attributes, libnl API, clat/464xlat, rmnet,
-   eBPF programs), or "직접 영향은 없어 보임" when nothing applies;
+   eBPF programs); an item where nothing applies belongs under `그 밖에` (step 3), not here;
    `- 확인할 것:` one concrete check the reader can do (a command, an API to look at, a test to run).
    When nothing fits, write one line saying there was nothing this week;
 4. `## AI 동향과 업무 활용`: for each item, a bold title with its link, then `- 새로운 점:` and `- 써 볼 방법:`

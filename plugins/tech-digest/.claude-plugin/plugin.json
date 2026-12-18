@@ -1,7 +1,7 @@
 {
   "name": "tech-digest",
   "displayName": "Tech Digest",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Summarize kernel, netdev, iproute2/tc, nftables, eBPF, cellular datapath and AI agent/Claude Code news into a short daily or weekly digest",
   "author": {
     "name": "hwkang0621"
