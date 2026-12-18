@@ -28,7 +28,7 @@ for p in plugins/*/; do claude plugin validate "$p" --strict; done
 ```
 
 ## 평가(eval)
-`c-daemon-review`, `tech-digest`, `selinux-tools`에는 `evals/` 폴더가 있습니다. 케이스 하나는 `evals/<case>/prompt.md`(Claude에게 보낼 요청과 턴 제한)와 `graders/*.md`(정규식이나 도구 호출로 채점)로 되어 있고, `claude plugin eval`로 돌립니다.
+`c-daemon-review`, `dev-docs`, `selinux-tools`, `tech-digest`, `yocto-tools`에는 `evals/` 폴더가 있습니다. 케이스 하나는 `evals/<case>/prompt.md`(Claude에게 보낼 요청과 턴 제한)와 `graders/*.md`(정규식이나 도구 호출로 채점)로 되어 있고, `claude plugin eval`로 돌립니다.
 ```
 cd plugins/c-daemon-review
 claude plugin eval . --ablation none --runs 1   # 빠르게 한 번
