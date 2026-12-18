@@ -1,6 +1,6 @@
 # SPEC-002 claude-review: 자동 PR 리뷰
 
-- 상태: 초안 (PR #13 병합으로 확정)
+- 상태: 확정 (2026-12-16 PR #13 병합)
 - 날짜: 2026-12-16
 - 승인: 2026-12-16 사용자가 "spec 추가"를 골랐어요. 내용은 PR #13 병합으로 승인해요.
 - 관련: [ADR 0008](../adr/0008-review-reads-whole-diff.md), [ADR 0001](../adr/0001-subscription-token-for-actions.md), [ADR 0002](../adr/0002-owner-only-claude-workflows.md), `.github/workflows/claude-review.yml`, PR #12(시험), PR #13

@@ -1,8 +1,8 @@
 # 0008 자동 PR 리뷰는 git으로 diff 전체를 읽고, 무엇을 읽었는지 매번 남긴다
 
-- 상태: 제안
+- 상태: 채택
 - 날짜: 2026-12-16
-- 결정한 사람: Claude 제안 (리뷰가 제대로 도는지 확인해 달라는 사용자 요청), PR 병합으로 채택 예정
+- 결정한 사람: Claude 제안 (리뷰가 제대로 도는지 확인해 달라는 사용자 요청), 2026-12-16 PR #13 병합으로 채택
 - 관련: [SPEC-002](../specs/SPEC-002-claude-pr-review.md), `.github/workflows/claude-review.yml`, [0001](0001-subscription-token-for-actions.md), [0002](0002-owner-only-claude-workflows.md)
 
 ## 배경

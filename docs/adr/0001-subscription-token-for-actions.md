@@ -19,4 +19,4 @@ Claude 워크플로는 저장소 secret `CLAUDE_CODE_OAUTH_TOKEN`(`claude setup-
 ## 결과
 - 리뷰, eval, 주간 보고서가 구독 사용량을 같이 써요. 그래서 eval은 비용 상한을 두고 바뀐 plugin만 돌려요([0004](0004-plugin-eval-policy.md)).
 - 토큰이 저장소에 있으니 남이 워크플로를 시작하지 못하게 막아야 해요([0002](0002-owner-only-claude-workflows.md)).
-- 회사 PC의 Bedrock 설정과는 완전히 분리돼요. plugin 설치는 어느 쪽 인증으로 Claude Code를 쓰든 같아요.
+- 다른 PC에서 쓰는 Bedrock 설정과는 완전히 분리돼요. plugin 설치는 어느 쪽 인증으로 Claude Code를 쓰든 같아요.
