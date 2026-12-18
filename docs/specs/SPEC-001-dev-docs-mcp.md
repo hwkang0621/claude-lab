@@ -1,9 +1,9 @@
 # SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버
 
-- 상태: 초안
-- 날짜: 2026-12-14
-- 승인: 방향은 사용자 동의(RAG를 MCP 서버로, BM25부터 단계적으로), 이 spec 내용은 검토 대기
-- 관련: [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md)
+- 상태: 확정 (1단계 구현 중)
+- 날짜: 2026-12-14, 고침 2026-12-15
+- 승인: 방향은 사용자 동의(RAG를 MCP 서버로, BM25부터 단계적으로). 2026-12-15 사용자가 "uv로 시작해"로 1단계 착수와 결정 1(가)를 골랐어요. 아래 고친 내용은 1단계 PR 병합으로 확정해요.
+- 관련: [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0007](../adr/0007-mcp-server-uv-script.md)
 
 ## 목표
 Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지를 기억에 기대지 않고 원문에서 찾게 해요. 검색은 RAG로 만들고, Claude Code에는 MCP 도구로 내놓아요. 단계를 나눠 BM25, 임베딩, hybrid를 직접 비교하며 RAG를 배워요.
@@ -19,11 +19,12 @@ Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지
 |---|---|---|
 | man 페이지 2·3·7·8절 | `/usr/share/man` (netlink(7), rtnetlink(7), socket(7), fork(2), execve(2), waitpid(2), signal(7), ip(8) 등) | 페이지의 절(NAME, SYNOPSIS, DESCRIPTION, ERRORS, NOTES) |
 | 커널 Documentation | 로컬 커널 트리의 `Documentation/networking/`, `Documentation/userspace-api/netlink/` | rst 제목 단위 |
-| libnl | 로컬 libnl 소스의 헤더 주석과 문서 | 함수·매크로 하나 |
+| libnl | 로컬 libnl 소스의 `/** */` 주석(헤더와 `.c`), `@defgroup` 설명 | 함수·매크로 하나 |
 | GLib/GIO | GObject Introspection의 `.gir` XML (`GLib-2.0.gir`, `Gio-2.0.gir`) | 함수·타입 하나 |
 
-- 설정: `${XDG_CONFIG_HOME:-~/.config}/claude-lab/dev-docs.toml`에 소스 이름과 경로.
-- 색인: `${XDG_CACHE_HOME:-~/.cache}/claude-lab/dev-docs/`. 환경 변수 `DEV_DOCS_INDEX`로 바꿀 수 있어요(테스트용).
+- 설정: `${XDG_CONFIG_HOME:-~/.config}/claude-lab/dev-docs.toml`에 소스 이름, 종류(`man` / `rst` / `cdoc` / `gir`), 경로. 설정이 없으면 man 페이지(2·3·7·8절)만 색인해요. 소스는 설정만 바꿔 더할 수 있어서 libnl 위치가 정해지지 않아도 시작할 수 있어요.
+- 색인: `${XDG_CACHE_HOME:-~/.cache}/claude-lab/dev-docs/index.sqlite`(표준 라이브러리 SQLite, 임시 파일에 만든 뒤 바꿔치기). 서버는 파일이 바뀌면 다시 읽어요. 환경 변수 `DEV_DOCS_INDEX`로 폴더를 바꿀 수 있어요(테스트·CI용).
+- man 페이지의 `.so` 별칭과 심볼릭 링크는 건너뛰고(같은 페이지가 여러 번 잡히지 않게), COLOPHON처럼 검색에 도움이 안 되는 절도 뺐어요.
 - 문서 id: `<소스>:<경로>#<앵커>` (예: `man:rtnetlink.7#DESCRIPTION`, `gir:Gio-2.0#g_dbus_proxy_call`).
 - 저장소의 테스트 픽스처는 직접 쓴 짧은 가짜 문서만 써요. 실제 man 페이지나 커널 문서를 복사하지 않아요.
 
@@ -34,7 +35,9 @@ Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지
 | `get_doc` | `doc_id`, `max_chars`(기본 4000) | 그 조각의 원문과 이웃 조각 id |
 | `list_sources` | 없음 | 색인된 소스, 문서 수, 색인 만든 시각 |
 
-- 도구는 읽기만 해요. 색인 만들기는 도구가 아니라 명령(`dev-docs index`)으로 사람이 돌려요.
+- 도구는 읽기만 해요(`readOnlyHint`). 색인 만들기는 도구가 아니라 명령(`dev-docs index`)으로 사람이 돌려요.
+- plugin으로 설치하면 도구 이름은 `mcp__plugin_dev-docs_devdocs__search_docs`처럼 붙어요.
+- `get_doc`이 `max_chars`에서 자르면 `truncated`와 전체 길이를 함께 돌려줘요. 없는 id면 비슷한 id를 몇 개 알려줘요.
 - 색인이 없으면 도구는 오류 대신 "색인이 없음, `dev-docs index`를 먼저 실행"이라고 돌려줘요.
 
 ## 구조
@@ -43,19 +46,25 @@ plugins/dev-docs/
 ├── .claude-plugin/plugin.json
 ├── .mcp.json                 # devdocs 서버 실행 설정
 ├── server/
-│   ├── devdocs_server.py     # MCP stdio 서버 (얇은 층)
+│   ├── devdocs_server.py     # MCP stdio 서버 (얇은 층, PEP 723로 SDK 선언)
+│   ├── devdocs_cli.py        # dev-docs 명령: index, search, get, sources, eval, init-config
 │   └── devdocs/              # 표준 라이브러리만 쓰는 코어
-│       ├── sources.py        # man, rst, gir 읽기와 나누기
-│       ├── bm25.py           # 토큰화, 역색인, 점수
-│       └── store.py          # 색인 저장·읽기
+│       ├── config.py         # 설정 파일, 색인 위치
+│       ├── sources.py        # man, rst, cdoc, gir 읽기와 나누기
+│       ├── bm25.py           # 토큰화, 점수
+│       ├── store.py          # SQLite 색인 저장·읽기, 정확한 이름 가산
+│       ├── service.py        # 세 도구의 동작(서버와 CLI가 같이 씀)
+│       └── evaluate.py       # recall@5, MRR@10
 ├── skills/dev-docs-lookup/SKILL.md   # 언제 어떻게 검색하는지
 ├── tests/                    # 코어 단위 테스트 + 가짜 문서 픽스처
 └── evals/
-    ├── retrieval/queries.jsonl       # 검색 정확도용 질문과 정답 doc_id
+    ├── setup.sh                      # CI: 픽스처 색인 만들기, uv 캐시 데우기
+    ├── retrieval/queries.jsonl       # 실제 코퍼스용 질문 30개와 정답 doc_id
+    ├── retrieval/fixture-queries.jsonl  # 픽스처용 질문 15개(CI 단위 테스트)
     └── <case>/                       # claude plugin eval 케이스
 ```
 - 토큰화: 식별자는 통째로도, `_`로 나눠서도 색인해요(`rtnl_link_get_kernel` → `rtnl_link_get_kernel`, `rtnl`, `link`, `get`, `kernel`). 영어는 소문자화, 한국어 질문은 1단계에서는 식별자만 걸리고 2단계에서 다뤄요.
-- BM25: k1=1.2, b=0.75로 시작해 평가로 조정.
+- BM25: k1=1.2, b=0.75로 시작해 평가로 조정. 제목 토큰은 3배로 세고, 상위 50개 안에서 질의 단어와 이름이 정확히 같은 조각(함수명, man 페이지명)에 1.5배를 줘요.
 
 ## 단계와 완료 기준
 | 단계 | 내용 | 완료 기준 |
@@ -68,13 +77,20 @@ plugins/dev-docs/
 
 ## 평가
 - **무료(Claude 없이):** `evals/retrieval/`의 질문으로 recall@5, MRR@10을 스크립트가 계산해요. CI에서는 픽스처 색인으로, 실제 코퍼스는 집 PC에서 돌려요.
-- **`claude plugin eval`:** Claude가 API 질문을 받았을 때 `mcp__devdocs__search_docs`를 부르는지(`tool_used` grader), 답에 원문의 함수 시그니처가 들어가는지(정규식). 트리거되면 안 되는 일반 질문 케이스 하나. [ADR 0004](../adr/0004-plugin-eval-policy.md)의 비용 상한을 따라요.
+- **`claude plugin eval`:** Claude가 API 질문을 받았을 때 `mcp__plugin_dev-docs_devdocs__search_docs`를 부르는지(`tool_used` grader), 답에 원문의 함수 시그니처가 들어가는지(정규식). 질문은 픽스처에만 있는 가짜 API(`nlx_*`, `Frob*`)라서 기억으로는 맞힐 수 없어요. 트리거되면 안 되는 일반 질문 케이스 하나. [ADR 0004](../adr/0004-plugin-eval-policy.md)의 비용 상한을 따라요.
+- **CI에서 실제 서버 띄우기:** `claude plugin eval`은 기본(`--mocks record`)으로 mock이 없는 plugin MCP 서버를 띄우지 않아요. `evals/.real-servers` 파일이 있는 plugin만 CI가 `--allow-real-servers`를 붙이고, 그 전에 uv를 설치하고 `evals/setup.sh`로 픽스처 색인을 만들어요. 1단계 PR에서 확인한 것: 실제 서버가 뜨고 `search_docs`가 불려요. 다만 eval은 실행마다 HOME을 따로 만들고 환경 변수도 서버까지 넘기지 않아서, `~/.cache`의 색인도 `DEV_DOCS_INDEX`도 안 보여요. 그래서 CI는 평가용 복사본의 `.mcp.json`에 서버 인자 `--index <폴더>`를 붙여요(`setup.sh`, `EVAL_PATCH_MCP=1`). 이 방식으로 dev-docs eval 3개 케이스가 모두 1.00으로 통과했어요(2026-12-16).
 
 ## 결정 필요
-1. **MCP 서버 구현 방식:** (가) 공식 MCP Python SDK를 PEP 723 인라인 의존성으로 적고 `.mcp.json`에서 `uv run --script`로 실행, (나) 표준 라이브러리로 JSON-RPC stdio를 직접 구현. 추천은 (가)예요. 프로토콜 세부를 SDK가 맡고, 검색 코어는 표준 라이브러리라 테스트가 가벼워요. 대신 각 머신에 `uv`가 있어야 해요.
-2. **plugin 이름:** `dev-docs`(제안). `claude-`, `anthropic-`로 시작하면 안 돼요.
+1. ~~**MCP 서버 구현 방식**~~ **정함(사용자 결정, 2026-12-15):** (가) 공식 MCP Python SDK를 PEP 723 인라인 의존성으로 적고 `.mcp.json`에서 `uv run --script`로 실행. [ADR 0007](../adr/0007-mcp-server-uv-script.md).
+2. **plugin 이름:** `dev-docs`로 만들었어요(1단계 PR 병합으로 확정).
 3. **2단계 임베딩 모델과 런타임:** 다국어 소형 모델(ONNX) 후보를 1단계가 끝난 뒤 비교해서 정해요. 의존성이 무거우면 [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md)의 조건대로 서버를 별도 저장소로 옮길지 다시 봐요.
-4. **libnl 문서 형태:** 배포판 패키지의 HTML이 없으면 소스의 헤더 주석만 써요. 집 PC에서 확인 필요.
+4. ~~**libnl 문서 형태**~~ **정함(2026-12-15, Claude 제안, 사용자가 README 반영 요청):** 웹 Doxygen 문서는 버전별로 어긋나는 경우가 있어서 넣지 않아요. 제품이 빌드하는 버전의 libnl 소스를 태그로 받아 `cdoc` 소스로 색인하고, 소스 이름과 폴더 이름에 버전을 넣어 결과에서 어느 버전인지 보이게 해요(plugin README).
+
+## 1단계 결과(2026-12-15, 클라우드에서 측정)
+- 픽스처(가짜 문서 27조각): 질문 15개 recall@5 1.0, MRR@10 1.0. 단위 테스트 25개, 서버 stdio 테스트 4개 통과.
+- 실제 문서로 시험: Debian `manpages`·`manpages-dev` 패키지, `gir1.2-glib-2.0-dev`(Gio·GObject만 있고 `GLib-2.0.gir`은 없음), libnl git 소스, 커널 `Documentation/networking`·`userspace-api/netlink`. 15,725조각, 색인 약 40MB, 질의 평균 약 1.3ms.
+- `queries.jsonl` 30개: 전체 recall@5 0.70 / MRR@10 0.64, 식별자 0.87 / 0.79(놓친 2개는 이 시험에 없던 `GLib-2.0.gir`), 자연어 0.53 / 0.48, 한국어 0.33 / 0.27. 자연어·한국어가 낮은 것이 2단계(임베딩)를 하는 이유예요.
+- 남은 완료 기준: 집 PC 실제 색인에서 손으로 10개 확인.
 
 ## 확인하지 못한 것
-- plugin의 `.mcp.json`에서 `${CLAUDE_PLUGIN_ROOT}`로 서버 경로를 적는 방식은 문서에 나오지만, 이 저장소의 CI(`claude plugin eval`)에서 MCP 서버가 뜨는지는 1단계에서 처음 확인해요.
+- 회사 공용 서버처럼 인터넷이 막힌 곳에서 첫 `uv run`이 SDK를 받을 수 있는지. 미리 `--selftest`로 캐시를 채워 두는 방법을 README에 적었어요.

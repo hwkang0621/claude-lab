@@ -29,8 +29,12 @@ jobs:
           done
       - name: Check hook scripts are executable
         run: |
-          find plugins -path '*/scripts/*.sh' ! -perm -u+x -print | tee /tmp/bad
+          { find plugins -path '*/scripts/*.sh' ! -perm -u+x -print; find plugins -path '*/evals/setup.sh' ! -perm -u+x -print; } | tee /tmp/bad
           test ! -s /tmp/bad
+      - name: Install uv (MCP server smoke tests)
+        run: |
+          pipx install uv
+          uv --version
       - name: Run plugin script tests
         run: |
           set -e

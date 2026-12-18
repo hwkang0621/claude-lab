@@ -1,0 +1,21 @@
+# Fixture config: paths are relative to this file.
+[[sources]]
+name = "man"
+type = "man"
+paths = ["man"]
+sections = ["2", "3", "7"]
+
+[[sources]]
+name = "kernel"
+type = "rst"
+paths = ["kernel/networking"]
+
+[[sources]]
+name = "libnl"
+type = "cdoc"
+paths = ["libnlx"]
+
+[[sources]]
+name = "gir"
+type = "gir"
+paths = ["gir"]
