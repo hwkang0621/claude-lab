@@ -121,6 +121,28 @@ class Classify(unittest.TestCase):
         self.assertEqual(by_url["hooks-session-source"], "claude-code")
         self.assertEqual(by_url["route-show-order"], "iproute2")
 
+    def test_work_focus_topics(self):
+        text = (
+            "1. rmnet: add a QMAP v5 checksum offload fix. https://example.org/netdev/rmnet-qmap\n"
+            "2. clatd: move 464xlat translation to an eBPF program. https://example.org/android/clatd-bpf\n"
+            "3. nftables 1.2.0: new `nft list hooks` output. https://example.org/netfilter/nftables-1.2.0\n"
+            "4. iptables-nft: fix rule ordering with ip6tables. https://example.org/netfilter/iptables-order\n"
+            "5. libbpf v1.7.0: new tc attach API. https://example.org/bpf/libbpf-1.7.0\n"
+            "6. A2A v0.4.0: agent cards gain signed skills. https://example.org/a2a/v0.4.0\n"
+            "7. modelcontextprotocol: new spec release with tasks. https://example.org/mcp/spec-tasks\n"
+        )
+        res = di.build([("paste", text)], now=NOW)
+        by_url = {i["url"].rsplit("/", 1)[-1]: i["topic"] for i in res["items"]}
+        self.assertEqual(by_url["rmnet-qmap"], "mobile-datapath")
+        # clat wins over eBPF: the mobile datapath is the more specific topic.
+        self.assertEqual(by_url["clatd-bpf"], "mobile-datapath")
+        self.assertEqual(by_url["nftables-1.2.0"], "netfilter")
+        self.assertEqual(by_url["iptables-order"], "netfilter")
+        self.assertEqual(by_url["libbpf-1.7.0"], "ebpf")
+        # "skills" alone would tag claude-code; A2A comes first.
+        self.assertEqual(by_url["v0.4.0"], "ai-agents")
+        self.assertEqual(by_url["spec-tasks"], "ai-agents")
+
     def test_merge_with_description_is_kept(self):
         text = ("1. Merge branch 'rtnl-fixes': fix a use-after-free in rtnetlink when a link is deleted "
                 "during a dump https://example.org/net/rtnl-fixes\n")

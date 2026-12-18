@@ -31,6 +31,11 @@ VERSION_RE = re.compile(r"\bv?(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)\b")
 # topic -> patterns (lower-case text). Order matters: first match is the main topic.
 TOPICS = [
     ("net-next", [r"\bnet-next\b", r"merge window"]),
+    ("mobile-datapath", [r"\bclat\b", r"\bclatd\b", r"\b464xlat\b", r"\bnat46\b", r"\bnat64\b", r"\brmnet\b",
+                         r"\bqmi\b", r"\bwwan\b", r"\bmhi\b", r"\bpdn\b", r"\bcellular\b", r"\bmodem\b"]),
+    ("netfilter", [r"\bnftables\b", r"\bnf_tables\b", r"\bnft\b", r"\biptables\b", r"\bip6tables\b", r"\bxtables\b",
+                   r"\bnetfilter\b", r"\bconntrack\b"]),
+    ("ebpf", [r"\bebpf\b", r"\bbpf\b", r"\blibbpf\b", r"\bbpftool\b", r"\bxdp\b", r"\bbpf-next\b"]),
     ("netlink", [r"\bnetlink\b", r"\brtnetlink\b", r"\bgenetlink\b", r"\blibnl\b", r"\bnl80211\b"]),
     ("iproute2", [r"\biproute2\b", r"\bip (?:route|link|addr|neigh|rule)\b", r"`ip\b", r"\btc\b", r"\bbridge\b"]),
     ("kernel-release", [r"\b\d+\.\d+(?:\.\d+)?(?:-rc\d+)?\s*:\s*(?:mainline|stable|longterm|linux-next)\b",
@@ -39,6 +44,8 @@ TOPICS = [
     ("gdbus", [r"\bgdbus\b", r"\bgvariant\b", r"\bglib\b", r"\bd-bus\b", r"\bdbus\b"]),
     ("selinux", [r"\bselinux\b", r"\brefpolicy\b", r"\bavc\b"]),
     ("yocto", [r"\byocto\b", r"\bbitbake\b", r"\bopenembedded\b", r"\bpoky\b"]),
+    # Before claude-code: A2A release notes talk about agent "skills", which claude-code would match first.
+    ("ai-agents", [r"\ba2a\b", r"\bagent2agent\b", r"\bmodelcontextprotocol\b", r"\bagent protocol\b"]),
     ("claude-code", [r"\bclaude code\b", r"\bclaude-code\b", r"\bskills?\b", r"\bplugins?\b", r"\bhooks?\b",
                      r"\bsubagents?\b", r"\bbedrock\b", r"\bmcp\b"]),
 ]
@@ -256,7 +263,7 @@ def day_arg(s, end_of_day=False):
 def fetch(url):
     if not url.startswith("https://"):
         raise ValueError(f"only https:// feeds can be fetched: {url}")
-    req = urllib.request.Request(url, headers={"User-Agent": "tech-digest/0.2 (+feed reader)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "tech-digest/0.3 (+feed reader)"})
     with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (https only)
         data = r.read(MAX_FETCH_BYTES + 1)
     if len(data) > MAX_FETCH_BYTES:

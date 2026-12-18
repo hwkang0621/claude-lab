@@ -12,7 +12,7 @@
 |---|---|
 | c-daemon-review | libnl/netlink, GVariant/GDBus 수명, fork/exec 자식 프로세스 리뷰 스킬과 에이전트 |
 | c-tooling | c-format-guard hook: C/C++ 파일 수정 뒤 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
-| tech-digest | 커널, netdev, iproute2, Claude Code 소식을 짧게 요약하는 스킬 |
+| tech-digest | 커널, netdev, iproute2·tc, nftables, eBPF, 셀룰러 데이터 경로, Claude Code·AI 에이전트 소식을 짧게 요약하는 스킬 |
 | selinux-tools | `selinux-avc-explain` 스킬: AVC 거부 로그를 파싱 스크립트로 정리하고, 원인과 가장 작은 수정(재라벨, boolean, 포트, 최소 규칙)을 제안 |
 | dev-docs | 로컬에 받아 둔 개발 문서(man 페이지, 커널 networking 문서, libnl, GLib/GIO)를 BM25로 검색하는 MCP 서버와 `dev-docs-lookup` 스킬. uv 필요, 설치는 [plugins/dev-docs/README.md](plugins/dev-docs/README.md) |
 | yocto-tools | `bitbake-helper` 스킬: Yocto/BitBake 빌드가 실패하거나 설정이 먹지 않는 이유를 로그 스캐너로 찾고 가장 작은 수정을 제안 |
