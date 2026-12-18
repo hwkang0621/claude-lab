@@ -45,7 +45,8 @@ Say "영향 있음" only when the item names something the user's daemons or plu
 - eBPF: tc/XDP/cgroup attach APIs, map types, libbpf API or skeleton changes, verifier limits;
 - `tc` qdisc, filter and action options and output.
 
-Otherwise write "직접 영향은 없어 보임", or leave the impact out for items that are only informational.
+Otherwise write "직접 영향은 없어 보임", or leave the impact out for items that are only informational. In a weekly
+digest such an item goes on one line under `그 밖에`, not under `업무에 닿는 변화`.
 
 ## Noise the script drops
 
