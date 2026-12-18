@@ -22,7 +22,7 @@
     {
       "name": "tech-digest",
       "source": "./plugins/tech-digest",
-      "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short daily or weekly digest",
+      "description": "Summarize kernel, netdev, iproute2/tc, nftables, eBPF, cellular datapath and AI agent/Claude Code news into a short daily or weekly digest",
       "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/tech-digest",
       "repository": "https://github.com/hwkang0621/claude-lab"
     },

@@ -1,8 +1,8 @@
 {
   "name": "tech-digest",
   "displayName": "Tech Digest",
-  "version": "0.2.2",
-  "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short daily or weekly digest",
+  "version": "0.3.0",
+  "description": "Summarize kernel, netdev, iproute2/tc, nftables, eBPF, cellular datapath and AI agent/Claude Code news into a short daily or weekly digest",
   "author": {
     "name": "hwkang0621"
   },
@@ -15,6 +15,12 @@
     "news",
     "rss",
     "atom",
-    "weekly-report"
+    "weekly-report",
+    "nftables",
+    "ebpf",
+    "clat",
+    "rmnet",
+    "a2a",
+    "mcp"
   ]
 }
