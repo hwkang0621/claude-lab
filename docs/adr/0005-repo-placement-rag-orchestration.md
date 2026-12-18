@@ -1,8 +1,8 @@
 # 0005 RAG·MCP와 오케스트레이션 작업을 어디에 둘지
 
-- 상태: 제안
+- 상태: 채택
 - 날짜: 2026-12-14
-- 결정한 사람: 미정 (Claude 제안, 사용자 검토 대기)
+- 결정한 사람: 사용자 결정 (Claude 제안에 "채택", 2026-12-18)
 - 관련: [SPEC-001](../specs/SPEC-001-dev-docs-mcp.md), 계획 문서 "claude-lab에 둘 것과 따로 할 것"
 
 ## 배경
@@ -21,7 +21,7 @@ claude-lab은 지금 "설치해서 쓰는 plugin marketplace"이고, 스크립�
 | 공개 안전성 | 일반 예제와 공개 문서 기준만 | 개인 문서, 실행 로그, 색인 데이터 |
 | 출시 주기 | plugin `version`을 올려 배포 | 자체 릴리스, 패키지 배포 |
 
-## 결정(제안)
+## 결정
 - **claude-lab에 둔다:** `dev-docs` plugin(MCP 서버 1단계 BM25, 표준 라이브러리 검색 코어 + MCP SDK), 리뷰 skill과의 연결, 오케스트레이션 중 plugin 모양인 것(병렬 리뷰 오케스트레이터 skill·agent, opencode와 공유할 AGENTS.md), Orca 설정 메모(`docs/`).
 - **git 밖에 둔다:** 문서 코퍼스와 색인. 각 머신의 `~/.cache/claude-lab/dev-docs/`에서 만들고 저장소에는 직접 쓴 작은 테스트 픽스처만 넣어요.
 - **별도 저장소로 시작한다:** 오케스트레이션 비교 실험(subagent vs Agent teams vs Orca 다중 인스턴스 vs opencode 병행)과 A2A 시제품. 가칭 `agent-orchestration-lab`, 비공개.
@@ -34,4 +34,3 @@ claude-lab은 지금 "설치해서 쓰는 plugin marketplace"이고, 스크립�
 ## 결과
 - claude-lab의 성격(설치해서 쓰는 plugin)이 유지되고, 공개 전 점검 범위도 그대로예요.
 - 실험 저장소는 결과만 요약해서 claude-lab 계획 문서나 ADR로 가져와요.
-- 사용자가 채택하면 상태를 `채택`으로 바꿔요.

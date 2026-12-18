@@ -23,7 +23,7 @@
 - [0002 Claude 워크플로는 저장소 소유자만 시작한다](adr/0002-owner-only-claude-workflows.md) (채택)
 - [0003 리뷰 plugin은 읽기 전용, 스크립트를 돌리는 도구는 별도 plugin](adr/0003-read-only-review-vs-script-plugins.md) (채택)
 - [0004 plugin eval 정책](adr/0004-plugin-eval-policy.md) (채택)
-- [0005 RAG·MCP와 오케스트레이션 작업을 어디에 둘지](adr/0005-repo-placement-rag-orchestration.md) (제안)
+- [0005 RAG·MCP와 오케스트레이션 작업을 어디에 둘지](adr/0005-repo-placement-rag-orchestration.md) (채택)
 - [0006 주간 기술 요약은 tech-research 저장소에서 만든다](adr/0006-weekly-digest-in-tech-research.md) (채택)
 - [0007 MCP 서버는 공식 Python SDK를 PEP 723으로 선언하고 `uv run --script`로 띄운다](adr/0007-mcp-server-uv-script.md) (채택)
 - [0008 자동 PR 리뷰는 git으로 diff 전체를 읽고, 무엇을 읽었는지 매번 남긴다](adr/0008-review-reads-whole-diff.md) (채택)
