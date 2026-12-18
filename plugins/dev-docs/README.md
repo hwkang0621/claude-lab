@@ -11,7 +11,7 @@ SPEC-001: keyword search only; embeddings and hybrid search come later.
 Nothing leaves the machine: the server reads local files, has no network code, and keeps its index under
 `~/.cache/claude-lab/dev-docs/`. Config: `~/.config/claude-lab/dev-docs.toml`.
 
-## Install (home PC or a shared server, no admin rights)
+## Install (no admin rights needed)
 
 1. uv, in your home directory (skip if `uv --version` works):
    ```

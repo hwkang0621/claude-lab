@@ -17,7 +17,7 @@ Turn a pile of news into the few items that matter to someone who maintains C/C+
 GDBus, child processes, systemd, SELinux, Yocto) and their own Claude Code plugins. Period: the first word of
 `$ARGUMENTS` (`daily` by default, or `weekly`); an optional date is the last day of the period.
 
-The same skill runs on a laptop (items pasted into the chat) and in GitHub Actions (the weekly workflow in the
+The same skill runs locally (items pasted into the chat) and in GitHub Actions (the weekly workflow in the
 private repo `hwkang0621/tech-research`, which passes feed URLs and asks for a file under `reports/` there). Steps
 1–3 are the same in both.
 

@@ -1,7 +1,7 @@
 {
   "name": "dev-docs",
   "displayName": "Dev Docs Search",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local developer docs search (man pages, kernel networking docs, libnl, GLib/GIO) as an MCP server with BM25 keyword search",
   "author": {
     "name": "hwkang0621"

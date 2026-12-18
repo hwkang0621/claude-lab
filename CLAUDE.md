@@ -1,13 +1,14 @@
 # claude-lab
 
-Personal Claude Code plugin marketplace (home use only; no work or company code here).
+Personal Claude Code plugin marketplace that I build for my own embedded Linux C/C++ development.
+Keep everything generic: no proprietary code, names or documents.
 
 ## Layout
 - `.claude-plugin/marketplace.json`: marketplace `hwkang-claude-lab`, lists every plugin under `plugins/`.
 - `plugins/<name>/.claude-plugin/plugin.json`: plugin manifest. Skills in `skills/<skill>/SKILL.md`,
   subagents in `agents/*.md`, hooks in `hooks/hooks.json`, scripts in `scripts/`.
 - `plugins/<name>/evals/<case>/`: `claude plugin eval` cases (`prompt.md` + `graders/*.md`).
-  Fixtures are inline in the prompt and generic; no work code. Prefer regex/tool_used graders over llm ones.
+  Fixtures are inline in the prompt and generic; no proprietary code. Prefer regex/tool_used graders over llm ones.
   Extra tools a suite needs (e.g. `Bash`) go one per line in `evals/.allow-tools`; CI grants them.
 - `plugins/<name>/tests/test_*.py`: stdlib-only unit tests for plugin scripts; CI runs them with `python3 -I`.
 - Weekly digests and their workflow live in the private repo `hwkang0621/tech-research`, which installs

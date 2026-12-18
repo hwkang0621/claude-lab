@@ -6,7 +6,7 @@
 - 관련: [SPEC-001](../specs/SPEC-001-dev-docs-mcp.md) 결정 1, `plugins/dev-docs/.mcp.json`
 
 ## 배경
-dev-docs는 이 저장소의 첫 MCP 서버예요. 집 PC와, 관리자 권한 없이 내 계정만 쓰는 공용 서버 양쪽에서 돌아야 해요. 서버 프로토콜(MCP stdio, JSON-RPC)을 직접 구현할지, 공식 SDK를 쓸지 정해야 했어요. SDK를 쓰면 의존성을 어떻게 설치할지도 함께 정해야 했어요.
+dev-docs는 이 저장소의 첫 MCP 서버예요. 개발 PC와, 관리자 권한 없이 사용자 계정만 쓸 수 있는 서버 양쪽에서 돌아야 해요. 서버 프로토콜(MCP stdio, JSON-RPC)을 직접 구현할지, 공식 SDK를 쓸지 정해야 했어요. SDK를 쓰면 의존성을 어떻게 설치할지도 함께 정해야 했어요.
 
 ## 결정
 - 서버 파일(`server/devdocs_server.py`) 맨 위에 PEP 723 블록으로 `mcp>=1.20,<2`를 적고, `.mcp.json`은 `uv run --quiet --script ${CLAUDE_PLUGIN_ROOT}/server/devdocs_server.py`로 띄워요. uv가 사용자 캐시(`~/.cache/uv`)에 격리된 환경을 만들어서 시스템 Python이나 관리자 권한이 필요 없어요.
