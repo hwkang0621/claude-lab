@@ -1,6 +1,6 @@
 ---
 name: tech-digest
-description: Write a short Korean digest of technical news for a network daemon developer (Linux kernel releases, net-next, netlink/libnl, iproute2, systemd-networkd, GDBus, SELinux, Yocto, Claude Code releases) from feed items, RSS/Atom feeds, release notes or Slack messages. Use when asked for a daily or weekly tech digest, a weekly report for reports/, or to summarize a batch of these news items. Not for explaining a single tool or answering a how-to question.
+description: Write a short Korean digest of technical news for a network daemon developer (Linux kernel releases, net-next, netlink/libnl, iproute2, systemd-networkd, GDBus, SELinux, Yocto, Claude Code releases) from feed items, RSS/Atom feeds, release notes or Slack messages. Use when asked for a daily or weekly tech digest, a weekly report file, or to summarize a batch of these news items. Not for explaining a single tool or answering a how-to question.
 argument-hint: "[daily|weekly] [YYYY-MM-DD end day]"
 allowed-tools:
   - Read
@@ -17,8 +17,9 @@ Turn a pile of news into the few items that matter to someone who maintains C/C+
 GDBus, child processes, systemd, SELinux, Yocto) and their own Claude Code plugins. Period: the first word of
 `$ARGUMENTS` (`daily` by default, or `weekly`); an optional date is the last day of the period.
 
-The same skill runs on a laptop (items pasted into the chat) and in GitHub Actions (`weekly-digest.yml`, which
-passes feed URLs and asks for a file under `reports/`). Steps 1–3 are the same in both.
+The same skill runs locally (items pasted into the chat) and in GitHub Actions (the weekly workflow in the
+private repo `hwkang0621/tech-research`, which passes feed URLs and asks for a file under `reports/` there). Steps
+1–3 are the same in both.
 
 ## 1. Collect the items
 

@@ -10,7 +10,7 @@ Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지
 
 ## 범위
 - **포함:** 로컬 문서 색인 만들기, 검색, 문서 조각 읽기, MCP stdio 서버, plugin 배포(`.mcp.json`), 검색 품질 평가, 기존 리뷰 skill에서 선택적으로 쓰기.
-- **제외:** 웹 검색, 회사 문서, 코드베이스 색인(codegraph류는 나중 후보), 원격 서버 배포, 문서 내용의 요약·생성(도구는 원문 조각만 돌려줘요).
+- **제외:** 웹 검색, 공개되지 않은 문서, 코드베이스 색인(codegraph류는 나중 후보), 원격 서버 배포, 문서 내용의 요약·생성(도구는 원문 조각만 돌려줘요).
 
 ## 코퍼스(1단계)
 코퍼스와 색인은 git에 넣지 않아요. 각 머신에서 설정 파일에 적은 경로를 읽어 색인을 만들어요.
@@ -70,13 +70,13 @@ plugins/dev-docs/
 | 단계 | 내용 | 완료 기준 |
 |---|---|---|
 | 0. 준비 | 이 spec 확정, 정답 질문 세트 30개 작성(식별자 질문 15, 자연어 질문 15, 한국어 5개 포함) | 사용자가 spec 승인, `queries.jsonl` 병합 |
-| 1. BM25 | 코어(표준 라이브러리), 색인 명령, MCP 서버 3개 도구, `dev-docs-lookup` skill | 단위 테스트 통과, 픽스처에서 식별자 질문 recall@5 ≥ 0.9, 집 PC 실제 색인에서 손으로 10개 확인, plugin eval에서 API 질문에 `search_docs`를 부름 |
+| 1. BM25 | 코어(표준 라이브러리), 색인 명령, MCP 서버 3개 도구, `dev-docs-lookup` skill | 단위 테스트 통과, 픽스처에서 식별자 질문 recall@5 ≥ 0.9, 개발 PC의 실제 색인에서 손으로 10개 확인, plugin eval에서 API 질문에 `search_docs`를 부름 |
 | 2. 임베딩 | 로컬 임베딩 모델(다국어 소형 모델 후보), 벡터 저장, `mode=embedding` | 자연어·한국어 질문에서 BM25보다 recall@5가 높음, 모델 파일은 git 밖, CI는 이 단계 없이도 통과 |
 | 3. hybrid | 두 결과를 RRF(k=60)로 합침, 기본 모드 결정 | 세 모드 비교표(recall@5, MRR@10, 질의 시간)를 이 spec에 기록, 기본값을 ADR로 남김 |
 | 4. 연결 | `c-daemon-review` skill에 "dev-docs 도구가 있으면 API 시그니처를 원문으로 확인" 한 줄 추가(없으면 그대로 동작) | 기존 eval 점수 유지, 새 케이스에서 리뷰 중 `search_docs` 호출 |
 
 ## 평가
-- **무료(Claude 없이):** `evals/retrieval/`의 질문으로 recall@5, MRR@10을 스크립트가 계산해요. CI에서는 픽스처 색인으로, 실제 코퍼스는 집 PC에서 돌려요.
+- **무료(Claude 없이):** `evals/retrieval/`의 질문으로 recall@5, MRR@10을 스크립트가 계산해요. CI에서는 픽스처 색인으로, 실제 코퍼스는 개발 PC에서 돌려요.
 - **`claude plugin eval`:** Claude가 API 질문을 받았을 때 `mcp__plugin_dev-docs_devdocs__search_docs`를 부르는지(`tool_used` grader), 답에 원문의 함수 시그니처가 들어가는지(정규식). 질문은 픽스처에만 있는 가짜 API(`nlx_*`, `Frob*`)라서 기억으로는 맞힐 수 없어요. 트리거되면 안 되는 일반 질문 케이스 하나. [ADR 0004](../adr/0004-plugin-eval-policy.md)의 비용 상한을 따라요.
 - **CI에서 실제 서버 띄우기:** `claude plugin eval`은 기본(`--mocks record`)으로 mock이 없는 plugin MCP 서버를 띄우지 않아요. `evals/.real-servers` 파일이 있는 plugin만 CI가 `--allow-real-servers`를 붙이고, 그 전에 uv를 설치하고 `evals/setup.sh`로 픽스처 색인을 만들어요. 1단계 PR에서 확인한 것: 실제 서버가 뜨고 `search_docs`가 불려요. 다만 eval은 실행마다 HOME을 따로 만들고 환경 변수도 서버까지 넘기지 않아서, `~/.cache`의 색인도 `DEV_DOCS_INDEX`도 안 보여요. 그래서 CI는 평가용 복사본의 `.mcp.json`에 서버 인자 `--index <폴더>`를 붙여요(`setup.sh`, `EVAL_PATCH_MCP=1`). 이 방식으로 dev-docs eval 3개 케이스가 모두 1.00으로 통과했어요(2026-12-16).
 
@@ -90,7 +90,7 @@ plugins/dev-docs/
 - 픽스처(가짜 문서 27조각): 질문 15개 recall@5 1.0, MRR@10 1.0. 단위 테스트 25개, 서버 stdio 테스트 4개 통과.
 - 실제 문서로 시험: Debian `manpages`·`manpages-dev` 패키지, `gir1.2-glib-2.0-dev`(Gio·GObject만 있고 `GLib-2.0.gir`은 없음), libnl git 소스, 커널 `Documentation/networking`·`userspace-api/netlink`. 15,725조각, 색인 약 40MB, 질의 평균 약 1.3ms.
 - `queries.jsonl` 30개: 전체 recall@5 0.70 / MRR@10 0.64, 식별자 0.87 / 0.79(놓친 2개는 이 시험에 없던 `GLib-2.0.gir`), 자연어 0.53 / 0.48, 한국어 0.33 / 0.27. 자연어·한국어가 낮은 것이 2단계(임베딩)를 하는 이유예요.
-- 남은 완료 기준: 집 PC 실제 색인에서 손으로 10개 확인.
+- 남은 완료 기준: 개발 PC의 실제 색인에서 손으로 10개 확인.
 
 ## 확인하지 못한 것
 - 인터넷이 막힌 서버에서 첫 `uv run`이 SDK를 받을 수 있는지. 미리 `--selftest`로 캐시를 채워 두는 방법을 README에 적었어요.

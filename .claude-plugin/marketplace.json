@@ -1,6 +1,6 @@
 {
   "name": "hwkang-claude-lab",
-  "description": "Personal Claude Code plugins for embedded Linux C/C++ daemon work",
+  "description": "Personal Claude Code plugins for embedded Linux C/C++ development",
   "owner": {
     "name": "hwkang0621"
   },
