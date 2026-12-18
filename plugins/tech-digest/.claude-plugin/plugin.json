@@ -1,7 +1,7 @@
 {
   "name": "tech-digest",
   "displayName": "Tech Digest",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Summarize kernel, netdev, iproute2 and Claude Code news into a short daily or weekly digest",
   "author": {
     "name": "hwkang0621"

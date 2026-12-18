@@ -10,7 +10,8 @@ Personal Claude Code plugin marketplace (home use only; no work or company code 
   Fixtures are inline in the prompt and generic; no work code. Prefer regex/tool_used graders over llm ones.
   Extra tools a suite needs (e.g. `Bash`) go one per line in `evals/.allow-tools`; CI grants them.
 - `plugins/<name>/tests/test_*.py`: stdlib-only unit tests for plugin scripts; CI runs them with `python3 -I`.
-- `reports/`: digests written by `tech-digest`.
+- Weekly digests and their workflow live in the private repo `hwkang0621/tech-research`, which installs
+  `tech-digest` from this marketplace. Don't add `reports/` or a digest workflow here.
 - `docs/specs/`: design specs (`SPEC-NNN-*.md`); `docs/adr/`: decision records (`NNNN-*.md`). Index in `docs/README.md`.
 
 ## Rules

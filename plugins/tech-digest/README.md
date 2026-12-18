@@ -13,8 +13,8 @@ release notes, Slack messages or feed XML, or let a weekly run read the feeds it
 items, drops CI and bot noise, merges duplicates, puts breaking changes under `중요` and gives every item the link it
 came with. A weekly digest adds `## 이번 주 흐름` and `## 출처` and can be written to `reports/<ISO week>.md`.
 
-The same skill is used locally and by `.github/workflows/weekly-digest.yml` (Fridays, off until the repo variable
-`ENABLE_WEEKLY_DIGEST` is `true`).
+The same skill is used locally and by the weekly workflow in the private repo `hwkang0621/tech-research`
+(Fridays), which checks out this marketplace, installs the plugin and writes `reports/<ISO week>.md` there.
 
 ## Item script
 
