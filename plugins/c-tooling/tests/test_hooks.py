@@ -1,0 +1,121 @@
+"""Tests for the c-format-guard hook scripts (scripts/format.sh, scripts/cppcheck-commit.sh).
+
+Run from the repository root:  python3 -I plugins/c-tooling/tests/test_hooks.py
+Windows paths are simulated with a stand-in `cygpath` on PATH that maps Z:\\... into a temp folder, and
+cppcheck with a stand-in that reports one finding, so the tests run on any Linux or macOS machine.
+"""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(HERE, "..", "scripts")
+BASH = shutil.which("bash")
+HAVE_JQ = shutil.which("jq") is not None
+HAVE_GIT = shutil.which("git") is not None
+
+
+def _write_exe(path, body):
+    with open(path, "w") as fh:
+        fh.write("#!/usr/bin/env bash\n" + body)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+class Sandbox:
+    """A temp root, a bin/ folder put first on PATH, and a fake cygpath mapping Z:\\x\\y to <root>/x/y."""
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        self.bin = os.path.join(self.root, "bin")
+        os.mkdir(self.bin)
+        _write_exe(os.path.join(self.bin, "cygpath"),
+                   'p="${2#?:}"; p="${p//\\\\//}"; printf "%s" "' + self.root + '$p"\n')
+
+    def env(self):
+        return dict(os.environ, PATH=self.bin + os.pathsep + os.environ.get("PATH", ""))
+
+    def run(self, script, payload, cwd):
+        return subprocess.run([BASH, os.path.join(SCRIPTS, script)], input=json.dumps(payload).encode(),
+                              capture_output=True, env=self.env(), cwd=cwd)
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+@unittest.skipUnless(BASH and HAVE_JQ, "needs bash and jq")
+class FormatHookWindowsPathTest(unittest.TestCase):
+    def setUp(self):
+        self.sb = Sandbox()
+        # Stand-in clang-format: rewrite the file so the hook sees a change.
+        _write_exe(os.path.join(self.sb.bin, "clang-format"),
+                   'for a in "$@"; do f="$a"; done; printf "int main(void)\\n{\\n    return 0;\\n}\\n" > "$f"\n')
+        self.proj = os.path.join(self.sb.root, "proj")
+        os.makedirs(os.path.join(self.proj, "sub"))
+        with open(os.path.join(self.proj, ".clang-format"), "w") as fh:
+            fh.write("BasedOnStyle: LLVM\n")
+        self.src = os.path.join(self.proj, "sub", "a.c")
+        with open(self.src, "w") as fh:
+            fh.write("int main(void){return 0;}\n")
+        self.elsewhere = os.path.join(self.sb.root, "elsewhere")
+        os.mkdir(self.elsewhere)
+
+    def tearDown(self):
+        self.sb.close()
+
+    def test_backslash_path_finds_style_beside_the_file(self):
+        # The hook runs from a folder without .clang-format; the style file is two levels above the file.
+        proc = self.sb.run("format.sh", {"tool_input": {"file_path": "Z:\\proj\\sub\\a.c"}}, self.elsewhere)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(self.src) as fh:
+            self.assertIn("    return 0;", fh.read())
+        out = json.loads(proc.stdout)
+        self.assertIn("Z:\\proj\\sub\\a.c", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_posix_path_unchanged(self):
+        proc = self.sb.run("format.sh", {"tool_input": {"file_path": self.src}}, self.elsewhere)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(self.src) as fh:
+            self.assertIn("    return 0;", fh.read())
+
+
+@unittest.skipUnless(BASH and HAVE_JQ and HAVE_GIT, "needs bash, jq and git")
+class CppcheckHookWindowsPathTest(unittest.TestCase):
+    def setUp(self):
+        self.sb = Sandbox()
+        _write_exe(os.path.join(self.sb.bin, "cppcheck"),
+                   'echo "a.c:1: error: demo finding [demoId]"; exit 1\n')
+        self.repo = os.path.join(self.sb.root, "repo")
+        os.mkdir(self.repo)
+        git = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.org"]
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        with open(os.path.join(self.repo, "a.c"), "w") as fh:
+            fh.write("int main(void) { return 0; }\n")
+        subprocess.run(git + ["add", "a.c"], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "init"], check=True)
+        with open(os.path.join(self.repo, "a.c"), "a") as fh:
+            fh.write("/* changed */\n")
+        self.elsewhere = os.path.join(self.sb.root, "elsewhere")
+        os.mkdir(self.elsewhere)
+
+    def tearDown(self):
+        self.sb.close()
+
+    def test_windows_cwd_is_checked(self):
+        proc = self.sb.run("cppcheck-commit.sh", {"tool_input": {"command": "git commit -m x"}, "cwd": "Z:\\repo"},
+                           self.elsewhere)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b"demo finding", proc.stderr)
+
+    def test_windows_dash_c_dir_is_checked(self):
+        proc = self.sb.run("cppcheck-commit.sh", {"tool_input": {"command": "git -C Z:\\repo commit -m x"},
+                                                 "cwd": "Z:\\elsewhere"}, self.elsewhere)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

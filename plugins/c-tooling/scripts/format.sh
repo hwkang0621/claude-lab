@@ -10,12 +10,28 @@
 # When the file changed, it tells Claude so it re-reads the file before the next edit.
 set -u
 
+# On Windows (Git Bash) Claude Code passes paths like D:\proj\a.c. Turn them into /d/proj/a.c so dirname,
+# the parent-folder walk and the "/*" absolute-path check work. Other paths are left as they are.
+to_posix() {
+  case "$1" in
+    [A-Za-z]:[\\/]*)
+      if command -v cygpath >/dev/null 2>&1; then
+        cygpath -u "$1"
+        return
+      fi
+      ;;
+  esac
+  printf '%s' "$1"
+}
+
 input="$(cat)"
 [ "${C_FORMAT_GUARD_DISABLE_FORMAT:-0}" = "1" ] && exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 command -v clang-format >/dev/null 2>&1 || exit 0
 
 file="$(printf '%s' "$input" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"
+orig_file="$file"
+file="$(to_posix "$file")"
 [ -n "$file" ] && [ -f "$file" ] || exit 0
 
 case "$file" in
@@ -42,7 +58,7 @@ clang-format -i --style=file "$file" >/dev/null 2>&1 || exit 0
 after="$(cksum < "$file")"
 
 if [ "$before" != "$after" ]; then
-  jq -n --arg f "$file" '{
+  jq -n --arg f "$orig_file" '{
     hookSpecificOutput: {
       hookEventName: "PostToolUse",
       additionalContext: ("c-format-guard reformatted " + $f + " with clang-format (project .clang-format). Read the file again before editing it.")

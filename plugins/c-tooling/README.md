@@ -12,6 +12,11 @@ or, with the marketplace already added: `claude plugin install c-tooling@hwkang-
 
 Install `jq`, `clang-format` and `cppcheck` on the machine where you run Claude Code. A hook whose tool is missing does nothing.
 
+On Windows the hooks run in Git Bash, so install [Git for Windows](https://git-scm.com/downloads/win) too. Then
+`winget install jqlang.jq LLVM.LLVM Cppcheck.Cppcheck`, check in a new Git Bash window that `jq`, `clang-format` and
+`cppcheck` all print a version (add `C:\Program Files\LLVM\bin` and `C:\Program Files\Cppcheck` to PATH if not),
+and start Claude Code again. Windows paths such as `D:\proj\a.c` are converted with `cygpath`.
+
 ## What it does
 
 | When | What runs | Result |
