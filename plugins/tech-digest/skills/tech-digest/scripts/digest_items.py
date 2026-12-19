@@ -343,7 +343,21 @@ def render_text(res):
     return "\n".join(lines)
 
 
+def _utf8_stdio():
+    """Read and print UTF-8 everywhere. On Windows, Python defaults to the console's legacy code page
+    (cp949, cp1252), which can't print emoji or many non-ASCII titles and paths."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def main(argv=None):
+    _utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("files", nargs="*", help="files to read, or - for stdin")
     ap.add_argument("--fetch", action="append", default=[], metavar="URL", help="https RSS/Atom feed to read")
