@@ -52,6 +52,11 @@ def _matches(rel: str, src: Source) -> bool:
     return True
 
 
+def _rel(full: str, base: str, pathmod=os.path) -> str:
+    """Path of full relative to base, always with "/" so doc ids and exclude globs are the same on Windows."""
+    return pathmod.relpath(full, base).replace(pathmod.sep, "/")
+
+
 def _walk(root: str, suffixes: tuple[str, ...]) -> Iterator[tuple[str, str]]:
     """Yield (absolute path, path relative to root's parent) for matching files, sorted."""
     if os.path.isfile(root):
@@ -64,7 +69,7 @@ def _walk(root: str, suffixes: tuple[str, ...]) -> Iterator[tuple[str, str]]:
         for name in sorted(filenames):
             if name.endswith(suffixes):
                 full = os.path.join(dirpath, name)
-                yield full, os.path.relpath(full, base)
+                yield full, _rel(full, base)
 
 
 def _read_text(path: str) -> str:

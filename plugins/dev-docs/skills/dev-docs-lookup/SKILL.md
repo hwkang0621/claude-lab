@@ -33,8 +33,9 @@ names, return values and ownership rules come from the source, not from memory.
 
 ## When the tool cannot help
 
-- `status: no_index`: tell the user the index has not been built on this machine and that they can run
-  `dev-docs index` (see the plugin README). Then answer from what you know and say it is unchecked.
+- `status: no_index`: tell the user the index has not been built on this machine and give them the
+  `index_command` from the answer to run in a terminal (`dev-docs index` works only where they made that
+  alias; see the plugin README). Then answer from what you know and say it is unchecked.
 - No good hit after two or three queries: say the local docs do not cover it, then answer and mark what
   is unchecked. Do not keep searching with the same words.
 - Do not use these tools for questions that do not depend on an API detail (shell one-liners, git, general

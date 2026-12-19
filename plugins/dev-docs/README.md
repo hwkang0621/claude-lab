@@ -43,6 +43,23 @@ Nothing leaves the machine: the server reads local files, has no network code, a
    Then check `/mcp` in Claude Code shows `devdocs` connected. Without an index the tools answer
    "run `dev-docs index` first" instead of failing.
 
+## Windows
+
+Works natively on Windows (no WSL). Differences from the steps above:
+
+- Install uv with `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`, then open
+  a new terminal and a new Claude Code window so both see the new PATH. Until then `/mcp` shows `devdocs` as failed.
+- There is no `dev-docs` alias; run the CLI by path. The tools' `no_index` answer gives the exact `index_command`.
+  ```
+  $DD = "$env:USERPROFILE\.claude\plugins\cache\hwkang-claude-lab\dev-docs\<version>\server\devdocs_cli.py"
+  py -3 $DD init-config
+  py -3 $DD index
+  ```
+- Windows has no man pages or `/usr/share/gir-1.0`, so remove the `man` source from the config and index source
+  checkouts instead (libnl, a kernel tree's `Documentation/`).
+- Doc ids always use `/`, also on Windows. An index built before 0.1.2 on Windows has `\` in its ids: run
+  `index` again.
+
 ## Sources
 
 `dev-docs.toml` has one `[[sources]]` table per set of docs; `type` is `man`, `rst` (kernel `Documentation/`),
