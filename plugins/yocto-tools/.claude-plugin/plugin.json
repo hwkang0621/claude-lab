@@ -1,7 +1,7 @@
 {
   "name": "yocto-tools",
   "displayName": "Yocto Tools",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Find why a Yocto/BitBake build fails or a setting is ignored, and give the smallest fix",
   "author": {
     "name": "hwkang0621"

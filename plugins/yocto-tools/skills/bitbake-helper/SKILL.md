@@ -6,6 +6,8 @@ allowed-tools:
   - Grep
   - Glob
   - Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/bb_log_scan.py" *)
+  - Bash(python "${CLAUDE_SKILL_DIR}/scripts/bb_log_scan.py" *)
+  - Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/bb_log_scan.py" *)
   - Bash(bitbake-getvar *)
   - Bash(bitbake-layers show-*)
   - Bash(bitbake-diffsigs *)
@@ -40,8 +42,12 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/bb_log_scan.py" - <<'EOF'
 EOF
 ```
 
+If `python3` is not found or only opens the Microsoft Store (common on Windows, where the python.org installer adds
+`python` and `py` but no `python3`), run the same command with `python`, and if that fails too, with `py -3`. Use
+the first one that works for the rest of the session.
+
 `--json` gives machine-readable output, `--no-follow` skips opening task logs. Exit 1 means nothing BitBake-like
-was found: say so and ask for the console output or the task log. If Bash or python3 is unavailable, do the same by
+was found: say so and ask for the console output or the task log. If Bash or Python is unavailable, do the same by
 hand: failed task from `ERROR: <pf> do_<task>:` or `Summary: N task failed`, then the first `error:` in its log.
 
 ## 3. Find the cause

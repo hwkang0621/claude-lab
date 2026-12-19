@@ -343,7 +343,21 @@ def render(res):
     return "\n".join(out)
 
 
+def _utf8_stdio():
+    """Read and print UTF-8 everywhere. On Windows, Python defaults to the console's legacy code page
+    (cp949, cp1252), which can't print emoji or many non-ASCII titles and paths."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def main(argv=None):
+    _utf8_stdio()
     ap = argparse.ArgumentParser(description="Find the failing BitBake tasks and the likely cause.")
     ap.add_argument("files", nargs="*", help="console output, task logs or conf lines; none or '-' reads stdin")
     ap.add_argument("--json", action="store_true", help="print JSON instead of text")
