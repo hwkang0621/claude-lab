@@ -17,6 +17,20 @@
 # passed with --suppressions-list. `// cppcheck-suppress <id>` comments also work.
 set -u
 
+# On Windows (Git Bash) Claude Code passes paths like D:\proj\a.c. Turn them into /d/proj/a.c so dirname,
+# the parent-folder walk and the "/*" absolute-path check work. Other paths are left as they are.
+to_posix() {
+  case "$1" in
+    [A-Za-z]:[\\/]*)
+      if command -v cygpath >/dev/null 2>&1; then
+        cygpath -u "$1"
+        return
+      fi
+      ;;
+  esac
+  printf '%s' "$1"
+}
+
 input="$(cat)"
 [ "${C_FORMAT_GUARD_DISABLE_CPPCHECK:-0}" = "1" ] && exit 0
 command -v jq >/dev/null 2>&1 || exit 0
@@ -25,6 +39,7 @@ command -v cppcheck >/dev/null 2>&1 || exit 0
 
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
+cwd="$(to_posix "$cwd")"
 [ -n "$cmd" ] || exit 0
 [ -n "$cwd" ] && [ -d "$cwd" ] || cwd="$PWD"
 
@@ -35,6 +50,7 @@ gitdir="${BASH_REMATCH[3]:-}"
 if [ -n "$gitdir" ]; then
   gitdir="${gitdir%\"}"; gitdir="${gitdir#\"}"
   gitdir="${gitdir%\'}"; gitdir="${gitdir#\'}"
+  gitdir="$(to_posix "$gitdir")"
   case "$gitdir" in
     /*) ;;
     *) gitdir="$cwd/$gitdir" ;;

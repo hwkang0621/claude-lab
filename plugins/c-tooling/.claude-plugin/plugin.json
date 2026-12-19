@@ -1,7 +1,7 @@
 {
   "name": "c-tooling",
   "displayName": "C Tooling",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "c-format-guard hooks: clang-format on C/C++ files after Claude edits them, cppcheck on changed C/C++ files before Claude runs git commit",
   "author": {
     "name": "hwkang0621"
