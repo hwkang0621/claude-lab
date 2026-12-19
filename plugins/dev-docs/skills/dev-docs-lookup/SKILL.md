@@ -13,8 +13,8 @@ allowed-tools:
 # Look it up in the local docs
 
 The devdocs MCP server searches documents indexed on this machine: man pages (sections 2, 3, 7, 8),
-kernel `Documentation/networking` and netlink docs, libnl doc comments and GLib/GIO introspection data,
-whatever the user configured. It returns original text, not summaries. Use it so that signatures, flag
+kernel `Documentation/networking` and netlink docs, libnl doc comments (and the code of libnl functions
+that have none), GLib/GIO introspection data, whatever the user configured. It returns original text, not summaries. Use it so that signatures, flag
 names, return values and ownership rules come from the source, not from memory.
 
 ## How
@@ -30,6 +30,11 @@ names, return values and ownership rules come from the source, not from memory.
    or function).
 4. Answer from what you read. Quote the signature or the sentence that settles the question and name the
    `doc_id` it came from. If the docs and your memory disagree, say so and go with the docs.
+5. A hit with `kind: "source"` is a function that has no doc comment: the chunk is its signature and the
+   start of its body, not documentation. Read it with `get_doc`, and say that the answer comes from the
+   source code (for example "no doc comment; from the code in lib/route/route.c"). Draw return values and
+   ownership from what the code does (who allocates, who frees, `_put` or `steal` calls), and say what you
+   inferred. If the body is cut (`... more lines`), say the rest was not read.
 
 ## When the tool cannot help
 
