@@ -45,4 +45,18 @@ int nlx_link_get_features(struct nlx_sock *sk, int ifindex, uint32_t *mask)
 	return 0;
 }
 
+int nlx_link_flush_stats(struct nlx_sock *sk, int ifindex,
+			 unsigned int flags)
+{
+	if (flags & ~NLX_FLUSH_ALL)
+		return -NLX_EINVAL;
+	return send_simple(sk, NLX_CMD_FLUSHSTATS);
+}
+
+int
+nlx_link_down(struct nlx_sock *sk, int ifindex)
+{
+	return send_simple(sk, 0);
+}
+
 /** @} */

@@ -115,7 +115,7 @@ class ServerTest(unittest.TestCase):
 
     def test_list_sources(self):
         res = self.srv.call("list_sources", {})
-        self.assertEqual(res["n_docs"], 27)
+        self.assertEqual(res["n_docs"], 29)
 
 
 @unittest.skipIf(UV is None, "uv is not installed")

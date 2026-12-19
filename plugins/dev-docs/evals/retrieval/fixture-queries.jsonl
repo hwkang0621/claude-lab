@@ -10,6 +10,7 @@
 {"id": "fx-id-10", "kind": "identifier", "lang": "en", "query": "frobctl ENOTTY", "relevant": ["man:frobctl.2#ERRORS"]}
 {"id": "fx-id-11", "kind": "identifier", "lang": "en", "query": "NLX_CMD_SETFEAT", "relevant": ["kernel:networking/nlx-offload.rst#turning-offload-off"]}
 {"id": "fx-id-12", "kind": "identifier", "lang": "ko", "query": "nlx_link_set_mtu 반환값이 뭐야?", "relevant": ["libnl:libnlx/lib/link.c#nlx_link_set_mtu"]}
+{"id": "fx-id-13", "kind": "identifier", "lang": "en", "query": "nlx_link_flush_stats", "relevant": ["libnl:libnlx/lib/link.c#nlx_link_flush_stats"]}
 {"id": "fx-nl-01", "kind": "natural", "lang": "en", "query": "change the MTU while the link is up", "relevant": ["man:nlxlink.7#ERRORS", "libnl:libnlx/lib/link.c#nlx_link_set_mtu"]}
 {"id": "fx-nl-02", "kind": "natural", "lang": "en", "query": "how does a driver advertise checksum offload", "relevant": ["kernel:networking/nlx-offload.rst#nlx-checksum-offload", "kernel:networking/nlx-offload.rst#feature-bits"]}
 {"id": "fx-nl-03", "kind": "natural", "lang": "en", "query": "who frees the reply of a synchronous proxy call", "relevant": ["gir:Frob-1.0#frob_proxy_call_sync"]}

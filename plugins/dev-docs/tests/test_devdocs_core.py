@@ -57,6 +57,13 @@ class ConfigTest(unittest.TestCase):
         srcs = config.parse_sources(text, "/base")
         self.assertEqual((srcs[0].name, srcs[0].exclude), ("libnl-3.9", ["*/tests/*"]))
 
+    def test_undocumented_option(self):
+        base = '[[sources]]\nname="libnl"\ntype="cdoc"\npaths=["v"]\n'
+        self.assertTrue(config.parse_sources(base, "/b")[0].undocumented)
+        self.assertFalse(config.parse_sources(base + "undocumented=false\n", "/b")[0].undocumented)
+        with self.assertRaises(config.ConfigError):
+            config.parse_sources(base + 'undocumented="no"\n', "/b")
+
     def test_errors(self):
         bad = [
             "",
@@ -161,7 +168,64 @@ class CdocTest(unittest.TestCase):
         self.assertIn("-NLX_EBUSY if the link is up", parsed["nlx_link_set_mtu"])
         with open(os.path.join(FIXTURES, "libnlx", "include", "nlx", "link.h"), encoding="utf-8") as fh:
             header = sources.parse_cdoc(fh.read())
-        self.assertEqual([a for a, _, _ in header], ["NLX_MTU_MAX"])
+        self.assertEqual([a for a, _, _ in header], ["NLX_MTU_MAX", "nlx_link_down"])
+
+    def test_definitions_without_doc_comment(self):
+        text = """static int helper(int a)
+{
+\treturn a;
+}
+
+int proto_only(int a);
+
+int one_line(struct x *x, int a)
+{
+\treturn helper(a);
+}
+
+unsigned int *
+gnu_style(struct x *x,
+\t  int a)
+{
+\tif (a) {
+\t\treturn 0;
+\t}
+\treturn 1;
+}
+
+static inline int
+also_static(void)
+{
+\treturn 0;
+}
+
+int long_one(void)
+{
+""" + "\tcall();\n" * 70 + "}\n"
+        defs = {name: (sig, body) for name, sig, body in sources.parse_cdefs(text)}
+        self.assertEqual(sorted(defs), ["gnu_style", "long_one", "one_line"])
+        self.assertEqual(defs["one_line"][0], "int one_line(struct x *x, int a);")
+        self.assertEqual(defs["gnu_style"][0], "unsigned int * gnu_style(struct x *x, int a);")
+        self.assertTrue(defs["gnu_style"][1].startswith("{") and defs["gnu_style"][1].endswith("}"))
+        long_body = defs["long_one"][1].splitlines()
+        self.assertEqual(len(long_body), sources.BODY_LINES + 2)
+        self.assertIn("more lines", long_body[-2])
+
+    def test_reader_skips_names_documented_elsewhere(self):
+        src = config.Source(name="libnl", type="cdoc", paths=[os.path.join(FIXTURES, "libnlx")])
+        chunks = {c.doc_id: c for c in sources.read_cdoc(src)}
+        flush = chunks["libnl:libnlx/lib/link.c#nlx_link_flush_stats"]
+        self.assertEqual(flush.kind, "source")
+        self.assertTrue(flush.text.startswith(
+            "int nlx_link_flush_stats(struct nlx_sock *sk, int ifindex, unsigned int flags);"))
+        self.assertIn("No doc comment", flush.text)
+        self.assertIn("NLX_CMD_FLUSHSTATS", flush.text)
+        # nlx_link_down is documented in the header, so its bare .c definition adds nothing
+        self.assertEqual(chunks["libnl:libnlx/include/nlx/link.h#nlx_link_down"].kind, "doc")
+        self.assertNotIn("libnl:libnlx/lib/link.c#nlx_link_down", chunks)
+        self.assertEqual({c.kind for d, c in chunks.items() if d != flush.doc_id}, {"doc"})
+        off = config.Source(name="libnl", type="cdoc", paths=src.paths, undocumented=False)
+        self.assertEqual({c.kind for c in sources.read_cdoc(off)}, {"doc"})
 
 
 class IndexTest(unittest.TestCase):
@@ -177,7 +241,7 @@ class IndexTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_build_summary(self):
-        self.assertEqual(self.result["sources"], {"man": 15, "kernel": 4, "libnl": 4, "gir": 4})
+        self.assertEqual(self.result["sources"], {"man": 15, "kernel": 4, "libnl": 6, "gir": 4})
 
     def test_search_identifier(self):
         res = self.service.search_docs("nlx_link_set_mtu")
@@ -188,6 +252,28 @@ class IndexTest(unittest.TestCase):
         self.assertLessEqual(len(top["snippet"]), 300)
         self.assertEqual(set(top), {"doc_id", "title", "source", "kind", "score", "snippet"})
         self.assertEqual(top["kind"], "doc")
+
+    def test_search_finds_function_without_doc_comment(self):
+        res = self.service.search_docs("nlx_link_flush_stats")
+        top = res["results"][0]
+        self.assertEqual(top["doc_id"], "libnl:libnlx/lib/link.c#nlx_link_flush_stats")
+        self.assertEqual(top["kind"], "source")
+        doc = self.service.get_doc(top["doc_id"])
+        self.assertEqual(doc["kind"], "source")
+        self.assertIn("return send_simple(sk, NLX_CMD_FLUSHSTATS);", doc["text"])
+        # a documented function still comes first for its own name
+        self.assertEqual(self.service.search_docs("nlx_link_down")["results"][0]["doc_id"],
+                         "libnl:libnlx/include/nlx/link.h#nlx_link_down")
+
+    def test_source_chunks_rank_lower(self):
+        hits = self.service.index.search("send_simple", 10)
+        source_hit = next(h for h in hits if h["kind"] == "source")
+        raw = bm25.search(bm25.tokenize("send_simple"), self.service.index.postings, self.service.index.lengths,
+                          self.service.index.meta["avgdl"], 50)
+        num = self.service.index.db.execute("SELECT num FROM docs WHERE doc_id=?",
+                                            (source_hit["doc_id"],)).fetchone()[0]
+        raw_score = dict(raw)[num]
+        self.assertAlmostEqual(source_hit["score"], round(raw_score * store.SOURCE_WEIGHT, 3), places=3)
 
     def test_search_source_filter_and_k(self):
         res = self.service.search_docs("link", source="man", k=50)
@@ -229,7 +315,7 @@ class IndexTest(unittest.TestCase):
 
     def test_list_sources(self):
         res = self.service.list_sources()
-        self.assertEqual(res["n_docs"], 27)
+        self.assertEqual(res["n_docs"], 29)
         self.assertEqual([s["name"] for s in res["sources"]], ["gir", "kernel", "libnl", "man"])
 
     def test_fixture_recall(self):
@@ -250,13 +336,27 @@ class NoIndexTest(unittest.TestCase):
                 self.assertTrue(res["index_command"].endswith(" index"))
 
 
+class OldFormatTest(unittest.TestCase):
+    def test_index_from_older_version_asks_for_rebuild(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp:
+            build_fixture_index(tmp)
+            db = sqlite3.connect(store.index_file(tmp))
+            db.execute("UPDATE meta SET value='1' WHERE key='format'")
+            db.commit()
+            db.close()
+            res = Service(tmp).search_docs("nlx_link_set_mtu")
+            self.assertEqual(res["status"], "no_index")
+            self.assertTrue(res["index_command"].endswith(" index"))
+
+
 class RebuildTest(unittest.TestCase):
     def test_reader_picks_up_new_index(self):
         with tempfile.TemporaryDirectory() as tmp:
             svc = Service(tmp)
             self.assertEqual(svc.list_sources()["status"], "no_index")
             build_fixture_index(tmp)
-            self.assertEqual(svc.list_sources()["n_docs"], 27)
+            self.assertEqual(svc.list_sources()["n_docs"], 29)
             only_gir = [s for s in config.load_sources(FIXTURE_CONFIG)[0] if s.name == "gir"]
             time.sleep(0.01)
             store.build(only_gir, tmp, log=lambda s: None)
@@ -276,7 +376,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(run("search", "x").returncode, 1)
             built = run("index", "--config", FIXTURE_CONFIG)
             self.assertEqual(built.returncode, 0, built.stderr)
-            self.assertIn("indexed 27 chunks", built.stderr)
+            self.assertIn("indexed 29 chunks", built.stderr)
             found = run("search", "frob_proxy_call_sync", "--json")
             self.assertEqual(json.loads(found.stdout)["results"][0]["doc_id"], "gir:Frob-1.0#frob_proxy_call_sync")
             ev = run("eval", FIXTURE_QUERIES)
