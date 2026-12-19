@@ -9,6 +9,8 @@ allowed-tools:
   - Write
   - WebFetch
   - Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/digest_items.py" *)
+  - Bash(python "${CLAUDE_SKILL_DIR}/scripts/digest_items.py" *)
+  - Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/digest_items.py" *)
 ---
 
 # Tech digest
@@ -61,13 +63,17 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/digest_items.py" --period weekly \
   --fetch https://www.kernel.org/feeds/kdist.xml --fetch https://github.com/anthropics/claude-code/releases.atom
 ```
 
+If `python3` is not found or only opens the Microsoft Store (common on Windows, where the python.org installer adds
+`python` and `py` but no `python3`), run the same command with `python`, and if that fails too, with `py -3`. Use
+the first one that works for the rest of the session.
+
 - Feed XML that was pasted goes in through stdin (`-`) the same way; the script detects RSS and Atom.
 - The window is the day (daily) or seven days (weekly) ending on `--until` (default: today, UTC). When the user
   names the period ("12월 7일부터 13일"), pass `--since` and `--until`. Items without a date are always kept.
 - `--fetch` takes https feeds only. If a fetch fails, say which source was missing in the digest; don't guess
   its content.
 - Exit 1 means nothing item-like was found: say so in one line.
-- If Bash or python3 is unavailable, apply the same rules by hand (see [reference.md](reference.md)).
+- If Bash or Python is unavailable, apply the same rules by hand (see [reference.md](reference.md)).
 
 ## 3. Decide what matters
 
