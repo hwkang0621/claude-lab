@@ -47,8 +47,9 @@ def build_server() -> tuple[FastMCP, Service]:
         k: Annotated[int, Field(ge=1, le=MAX_K, description="Number of results")] = DEFAULT_K,
     ) -> dict:
         """Keyword (BM25) search over the locally indexed developer docs. Returns doc_id, title, source,
-        score and the first 300 characters of each match. The snippet is cut, so read the match with
-        get_doc before quoting return values, errors or ownership rules."""
+        kind, score and the first 300 characters of each match. kind "source" means the function has no
+        doc comment and the chunk is its code. The snippet is cut, so read the match with get_doc before
+        quoting return values, errors or ownership rules."""
         return service.search_docs(query, source, k)
 
     @mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})

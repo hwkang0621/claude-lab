@@ -10,7 +10,8 @@ Config: ${XDG_CONFIG_HOME:-~/.config}/claude-lab/dev-docs.toml, e.g.
 
 Relative paths are resolved against the config file's folder; "~" is expanded.
 Optional per source: include = ["glob", ...], exclude = ["glob", ...] matched
-against the path relative to each root.
+against the path relative to each root. cdoc only: undocumented = false skips
+functions that have no /** */ comment (by default their .c definition is indexed).
 """
 from __future__ import annotations
 
@@ -65,6 +66,7 @@ class Source:
     sections: list[str] = field(default_factory=list)
     include: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
+    undocumented: bool = True  # cdoc: also index functions without a doc comment, from their definition
 
 
 def _env_dir(var: str, fallback: str) -> str:
@@ -125,9 +127,12 @@ def parse_sources(text: str, base_dir: str) -> list[Source]:
                 raise ConfigError(f"source {name!r}: {key} must be a list of strings")
             return v
 
+        undocumented = item.get("undocumented", True)
+        if not isinstance(undocumented, bool):
+            raise ConfigError(f"source {name!r}: undocumented must be true or false")
         out.append(Source(name=name, type=kind, paths=resolved,
                           sections=str_list("sections"), include=str_list("include"),
-                          exclude=str_list("exclude")))
+                          exclude=str_list("exclude"), undocumented=undocumented))
     return out
 
 

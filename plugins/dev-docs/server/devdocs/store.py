@@ -3,7 +3,7 @@
 Layout (one file, <index dir>/index.sqlite):
 - meta(key, value): format, created_at, avgdl, n_docs, k1, b
 - sources(name, type, docs, paths)
-- docs(num, doc_id, source, title, path, text, length, prev, next)
+- docs(num, doc_id, source, title, path, text, length, prev, next, kind): kind is doc or source
 - terms(term, postings): postings = packed array('I') of (doc num, tf) pairs
 
 The build writes to a temporary file and renames it, so a running server never
@@ -26,6 +26,7 @@ from .sources import Chunk, read_source
 INDEX_FILE = "index.sqlite"
 RERANK_DEPTH = 50  # BM25 candidates looked at for the exact-name boost
 EXACT_NAME_BOOST = 1.5  # a chunk named exactly like a query word (function, macro, man page)
+SOURCE_WEIGHT = 0.8  # source chunks (code of a function with no doc comment) rank a little lower
 
 
 class IndexMissing(Exception):
@@ -49,7 +50,7 @@ def build(sources: list[Source], index_dir: str,
             CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
             CREATE TABLE sources(name TEXT PRIMARY KEY, type TEXT, docs INTEGER, paths TEXT);
             CREATE TABLE docs(num INTEGER PRIMARY KEY, doc_id TEXT UNIQUE, source TEXT, title TEXT,
-                              path TEXT, text TEXT, length INTEGER, prev TEXT, next TEXT);
+                              path TEXT, text TEXT, length INTEGER, prev TEXT, next TEXT, kind TEXT);
             CREATE TABLE terms(term TEXT PRIMARY KEY, postings BLOB);
         """)
         builder = bm25.Builder()
@@ -69,9 +70,9 @@ def build(sources: list[Source], index_dir: str,
                 terms = bm25.doc_terms(chunk.title, chunk.text)
                 num = builder.add(terms)
                 same_file = prev_chunk is not None and prev_chunk.path == chunk.path
-                db.execute("INSERT INTO docs VALUES (?,?,?,?,?,?,?,?,?)",
+                db.execute("INSERT INTO docs VALUES (?,?,?,?,?,?,?,?,?,?)",
                            (num, chunk.doc_id, chunk.source, chunk.title, chunk.path, chunk.text,
-                            len(terms), prev_chunk.doc_id if same_file else None, None))
+                            len(terms), prev_chunk.doc_id if same_file else None, None, chunk.kind))
                 if same_file:
                     db.execute("UPDATE docs SET next=? WHERE num=?", (chunk.doc_id, prev_num))
                 prev_chunk, prev_num = chunk, num
@@ -158,22 +159,24 @@ class Index:
         names = bm25.query_names(query)
         rows = []
         for num, score in hits:
-            doc_id, title, src, path, text = self.db.execute(
-                "SELECT doc_id, title, source, path, text FROM docs WHERE num=?", (num,)).fetchone()
+            doc_id, title, src, path, text, kind = self.db.execute(
+                "SELECT doc_id, title, source, path, text, kind FROM docs WHERE num=?", (num,)).fetchone()
             if names and bm25.names_of(doc_id, path) & names:
                 score *= EXACT_NAME_BOOST
-            rows.append((score, num, doc_id, title, src, text))
+            if kind == "source":
+                score *= SOURCE_WEIGHT
+            rows.append((score, num, doc_id, title, src, kind, text))
         rows.sort(key=lambda r: (-r[0], r[1]))
-        return [{"doc_id": doc_id, "title": title, "source": src, "score": round(score, 3),
+        return [{"doc_id": doc_id, "title": title, "source": src, "kind": kind, "score": round(score, 3),
                  "snippet": " ".join(text.split())[:300]}
-                for score, _, doc_id, title, src, text in rows[:k]]
+                for score, _, doc_id, title, src, kind, text in rows[:k]]
 
     def get(self, doc_id: str) -> dict | None:
-        row = self.db.execute("SELECT doc_id, title, source, text, prev, next FROM docs WHERE doc_id=?",
+        row = self.db.execute("SELECT doc_id, title, source, kind, text, prev, next FROM docs WHERE doc_id=?",
                               (doc_id,)).fetchone()
         if not row:
             return None
-        return dict(zip(("doc_id", "title", "source", "text", "prev", "next"), row))
+        return dict(zip(("doc_id", "title", "source", "kind", "text", "prev", "next"), row))
 
     def similar_ids(self, doc_id: str, limit: int = 5) -> list[str]:
         """Ids that share the anchor (the same function or section in another path) or the file."""

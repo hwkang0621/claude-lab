@@ -67,7 +67,7 @@ class Service:
         max_chars = max(200, min(int(max_chars or DEFAULT_MAX_CHARS), MAX_CHARS_CAP))
         text = doc["text"]
         return {"status": "ok", "doc_id": doc["doc_id"], "title": doc["title"], "source": doc["source"],
-                "text": text[:max_chars], "truncated": len(text) > max_chars, "total_chars": len(text),
+                "kind": doc["kind"], "text": text[:max_chars], "truncated": len(text) > max_chars, "total_chars": len(text),
                 "prev": doc["prev"], "next": doc["next"]}
 
     def list_sources(self) -> dict:

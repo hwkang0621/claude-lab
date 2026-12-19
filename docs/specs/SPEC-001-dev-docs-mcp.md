@@ -1,7 +1,7 @@
 # SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버
 
 - 상태: 확정 (1단계 구현 중)
-- 날짜: 2026-12-14, 고침 2026-12-15
+- 날짜: 2026-12-14, 고침 2026-12-15, 2026-12-19(주석 없는 함수)
 - 승인: 방향은 사용자 동의(RAG를 MCP 서버로, BM25부터 단계적으로). 2026-12-15 사용자가 "uv로 시작해"로 1단계 착수와 결정 1(가)를 골랐어요. 아래 고친 내용은 1단계 PR 병합으로 확정해요.
 - 관련: [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0007](../adr/0007-mcp-server-uv-script.md)
 
@@ -19,20 +19,25 @@ Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지
 |---|---|---|
 | man 페이지 2·3·7·8절 | `/usr/share/man` (netlink(7), rtnetlink(7), socket(7), fork(2), execve(2), waitpid(2), signal(7), ip(8) 등) | 페이지의 절(NAME, SYNOPSIS, DESCRIPTION, ERRORS, NOTES) |
 | 커널 Documentation | 로컬 커널 트리의 `Documentation/networking/`, `Documentation/userspace-api/netlink/` | rst 제목 단위 |
-| libnl | 로컬 libnl 소스의 `/** */` 주석(헤더와 `.c`), `@defgroup` 설명 | 함수·매크로 하나 |
+| libnl | 로컬 libnl 소스의 `/** */` 주석(헤더와 `.c`), `@defgroup` 설명, 주석 없는 함수의 `.c` 정의(0.1.3) | 함수·매크로 하나 |
 | GLib/GIO | GObject Introspection의 `.gir` XML (`GLib-2.0.gir`, `Gio-2.0.gir`) | 함수·타입 하나 |
 
 - 설정: `${XDG_CONFIG_HOME:-~/.config}/claude-lab/dev-docs.toml`에 소스 이름, 종류(`man` / `rst` / `cdoc` / `gir`), 경로. 설정이 없으면 man 페이지(2·3·7·8절)만 색인해요. 소스는 설정만 바꿔 더할 수 있어서 libnl 위치가 정해지지 않아도 시작할 수 있어요.
 - 색인: `${XDG_CACHE_HOME:-~/.cache}/claude-lab/dev-docs/index.sqlite`(표준 라이브러리 SQLite, 임시 파일에 만든 뒤 바꿔치기). 서버는 파일이 바뀌면 다시 읽어요. 환경 변수 `DEV_DOCS_INDEX`로 폴더를 바꿀 수 있어요(테스트·CI용).
 - man 페이지의 `.so` 별칭과 심볼릭 링크는 건너뛰고(같은 페이지가 여러 번 잡히지 않게), COLOPHON처럼 검색에 도움이 안 되는 절도 뺐어요.
 - 문서 id: `<소스>:<경로>#<앵커>` (예: `man:rtnetlink.7#DESCRIPTION`, `gir:Gio-2.0#g_dbus_proxy_call`).
+- **주석 없는 함수(0.1.3):** `cdoc` 소스는 `/** */` 주석이 없는 함수도 `.c` 파일의 정의에서 조각을 만들어요. 조각은 시그니처와 본문 앞 60줄이고, 종류(`kind`)는 `source`예요(주석에서 만든 조각은 `doc`). libnl 3.9.0에서는 `lib/`의 함수 1,089개(`src/lib`의 CLI 도우미까지 1,248개)가 주석이 없어서 `rtnl_route_add`, `rtnl_route_set_iif` 같은 함수를 찾지 못했어요. 색인은 1,444조각에서 2,692조각이 돼요.
+  - `static` 함수는 빼요(라이브러리 밖에서 부를 수 없음). 같은 소스 안 어디든 같은 이름의 주석 조각이 있으면 만들지 않아요(헤더에 주석이 있고 `.c`에 정의만 있는 경우).
+  - 점수: `source` 조각은 BM25 점수에 0.8을 곱해요. 본문에 다른 함수 이름이 많이 나와서 결과가 흐려지지 않게 해요.
+  - 끄기: 소스 설정에 `undocumented = false`.
+  - 색인 형식이 2로 바뀌어서 0.1.2 이전 색인은 `no_index`(다시 만들라는 안내)를 돌려줘요.
 - 저장소의 테스트 픽스처는 직접 쓴 짧은 가짜 문서만 써요. 실제 man 페이지나 커널 문서를 복사하지 않아요.
 
 ## MCP 도구
 | 도구 | 입력 | 출력 |
 |---|---|---|
-| `search_docs` | `query`(문자열), `source`(선택), `k`(기본 5, 최대 20), `mode`(2단계부터: `bm25` / `embedding` / `hybrid`) | 결과 목록: `doc_id`, 제목, 소스, 점수, 앞부분 300자 |
-| `get_doc` | `doc_id`, `max_chars`(기본 4000) | 그 조각의 원문과 이웃 조각 id |
+| `search_docs` | `query`(문자열), `source`(선택), `k`(기본 5, 최대 20), `mode`(2단계부터: `bm25` / `embedding` / `hybrid`) | 결과 목록: `doc_id`, 제목, 소스, 종류(`doc` / `source`), 점수, 앞부분 300자 |
+| `get_doc` | `doc_id`, `max_chars`(기본 4000) | 그 조각의 원문, 종류, 이웃 조각 id |
 | `list_sources` | 없음 | 색인된 소스, 문서 수, 색인 만든 시각 |
 
 - 도구는 읽기만 해요(`readOnlyHint`). 색인 만들기는 도구가 아니라 명령(`dev-docs index`)으로 사람이 돌려요.

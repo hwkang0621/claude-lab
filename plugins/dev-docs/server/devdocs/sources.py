@@ -7,7 +7,9 @@ Readers:
 - man:  roff man pages (plain or .gz), one chunk per .SH section
 - rst:  reStructuredText (kernel Documentation), one chunk per heading
 - gir:  GObject Introspection XML, one chunk per function or type
-- cdoc: C sources/headers, one chunk per /** doc comment */ before a function or macro (libnl)
+- cdoc: C sources/headers, one chunk per /** doc comment */ before a function or macro (libnl),
+        plus one chunk per non-static function definition in a .c file that has no doc comment
+        (kind "source": signature and the first lines of its body)
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ class Chunk:
     title: str
     path: str  # file path relative to its root, used for grouping neighbours
     text: str
+    kind: str = "doc"  # doc: written documentation; source: code of a function that has no doc comment
 
 
 class Unique:
@@ -567,7 +570,89 @@ def parse_cdoc(text: str) -> list[tuple[str, str, str]]:
     return out
 
 
+BODY_LINES = 60  # lines of a function body kept in a source chunk
+_DEF_EXCLUDE = {"static", "typedef", "extern", "return", "else", "do", "case", "goto"}
+_DEF_START = re.compile(r"^(?P<type>[A-Za-z_][\w \t*]*?[ \t*])?(?P<name>[A-Za-z_]\w*)\s*\(")
+
+
+def parse_cdefs(text: str) -> list[tuple[str, str, str]]:
+    """Return [(name, declaration, body)] for non-static function definitions at file level.
+
+    Handles the return type on the same line (`int foo(...)`) or on the line before
+    (`int\nfoo(...)`), parameters over several lines, and `{` on the same or the next line.
+    The body runs to the first `}` in column 0 and is cut at BODY_LINES lines.
+    """
+    lines = text.splitlines()
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = _DEF_START.match(line)
+        if not m or line[:1] in " \t#{}/*":
+            i += 1
+            continue
+        name = m.group("name")
+        head = []
+        if m.group("type") is None:  # name alone: return type is on the line before
+            prev = lines[i - 1].rstrip() if i else ""
+            if not prev or prev[:1] in " \t#/*}" or prev.endswith((";", "{", "}", ",", "*/", ")")):
+                i += 1
+                continue
+            head.append(prev.strip())
+        type_words = re.findall(r"\w+", " ".join(head) + " " + (m.group("type") or ""))
+        if not type_words or _DEF_EXCLUDE & set(type_words) or name in _C_KEYWORDS or name.isupper():
+            i += 1
+            continue
+        # collect the parameter list until the parentheses balance
+        depth, j, decl = 0, i, []
+        while j < len(lines):
+            decl.append(lines[j].strip())
+            depth += lines[j].count("(") - lines[j].count(")")
+            if depth <= 0:
+                break
+            j += 1
+        if depth > 0:
+            break
+        after = lines[j][lines[j].rfind(")") + 1:].strip()
+        k = j
+        if not after and j + 1 < len(lines) and lines[j + 1].startswith("{"):
+            k, after = j + 1, "{"
+        if not after.startswith("{") and not re.match(r"^__attribute__\s*\(\(.*\)\)\s*\{?$", after):
+            i = j + 1  # a prototype (`;`) or something that is not a definition
+            continue
+        if not after.endswith("{"):
+            if k + 1 < len(lines) and lines[k + 1].startswith("{"):
+                k += 1
+            else:
+                i = j + 1
+                continue
+        end = k + 1
+        while end < len(lines) and lines[end].rstrip() != "}":
+            if lines[end].startswith(("static ", "int ", "void ", "struct ")):
+                break  # ran into the next definition: the braces did not close in column 0
+            end += 1
+        if end >= len(lines) or lines[end].rstrip() != "}":
+            i = k + 1
+            continue
+        body_lines = lines[k:end + 1]
+        if len(body_lines) > BODY_LINES:
+            body_lines = body_lines[:BODY_LINES] + [f"\t/* ... {len(body_lines) - BODY_LINES} more lines */", "}"]
+        signature = " ".join(head + decl)
+        signature = signature[:signature.rfind(")") + 1]
+        signature = re.sub(r"\s+", " ", signature).replace("( ", "(").replace(" )", ")") + ";"
+        out.append((name, signature, "\n".join(body_lines)))
+        i = end + 1
+    return out
+
+
 def read_cdoc(src: Source) -> Iterator[Chunk]:
+    """Doc comment chunks first, file by file; then source chunks for functions no comment covers.
+
+    A function documented anywhere in the source (often in its header) gets no source chunk,
+    so a name never has both a doc and a source chunk inside one source.
+    """
+    documented: set[str] = set()
+    defs: list[tuple[str, list[tuple[str, str, str]]]] = []
     for root in src.paths:
         for full, rel in _walk(root, (".c", ".h")):
             if not _matches(rel, src):
@@ -578,7 +663,18 @@ def read_cdoc(src: Source) -> Iterator[Chunk]:
                 continue
             uniq = Unique()
             for anchor, title, body in parse_cdoc(text):
+                documented.add(anchor)
                 yield Chunk(f"{src.name}:{rel}#{uniq(anchor)}", src.name, f"{title} ({rel})", rel, body)
+            if src.undocumented and rel.endswith(".c"):
+                defs.append((rel, parse_cdefs(text)))
+    for rel, found in defs:
+        uniq = Unique()
+        for name, signature, body in found:
+            if name in documented:
+                continue
+            anchor = uniq(name)
+            text = f"{signature}\n\n(No doc comment in the source; the definition's body follows.)\n{body}"
+            yield Chunk(f"{src.name}:{rel}#{anchor}", src.name, f"{name} ({rel})", rel, text, kind="source")
 
 
 READERS = {"man": read_man, "rst": read_rst, "gir": read_gir, "cdoc": read_cdoc}

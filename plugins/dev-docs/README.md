@@ -67,6 +67,15 @@ Works natively on Windows (no WSL). Differences from the steps above:
 introspection XML, e.g. `/usr/share/gir-1.0/Gio-2.0.gir`). Paths may use `~` and are relative to the config
 file. `DEV_DOCS_INDEX=<dir>` moves the index (tests and CI use it).
 
+A `cdoc` source also indexes functions that have no `/** */` comment, from their definition in a `.c` file:
+the signature and the first 60 lines of the body. These hits have `kind: "source"` (comment hits have
+`kind: "doc"`), rank a little lower, and are skipped when the same name is documented anywhere in the source,
+for example in its header. Static functions are left out. Add `undocumented = false` to a source to index
+comments only. In libnl 3.9.0 this adds about 1,250 functions such as `rtnl_route_add`.
+
+Since 0.1.3 the index format changed: after updating the plugin, run `index` again. Until then the tools
+answer `no_index` with the command to run.
+
 ### libnl at the version you use
 
 Index the libnl source at the release your product builds, not web Doxygen pages: those are generated
