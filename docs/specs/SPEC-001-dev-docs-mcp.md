@@ -39,6 +39,7 @@ Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지
 - plugin으로 설치하면 도구 이름은 `mcp__plugin_dev-docs_devdocs__search_docs`처럼 붙어요.
 - `get_doc`이 `max_chars`에서 자르면 `truncated`와 전체 길이를 함께 돌려줘요. 없는 id면 비슷한 id를 몇 개 알려줘요.
 - 색인이 없으면 도구는 오류 대신 "색인이 없음, `dev-docs index`를 먼저 실행"이라고 돌려줘요.
+  alias가 없는 곳(Windows 등)을 위해 이 기계에서 바로 붙여 넣을 수 있는 `index_command`도 함께 돌려줘요(0.1.2).
 
 ## 구조
 ```

@@ -245,6 +245,8 @@ class NoIndexTest(unittest.TestCase):
                 self.assertEqual(res["status"], "no_index")
                 self.assertEqual(res["message"], NO_INDEX_MESSAGE)
                 self.assertIn("dev-docs index", res["message"])
+                self.assertIn("devdocs_cli.py", res["index_command"])
+                self.assertTrue(res["index_command"].endswith(" index"))
 
 
 class RebuildTest(unittest.TestCase):
@@ -278,6 +280,25 @@ class CliTest(unittest.TestCase):
             self.assertEqual(json.loads(found.stdout)["results"][0]["doc_id"], "gir:Frob-1.0#frob_proxy_call_sync")
             ev = run("eval", FIXTURE_QUERIES)
             self.assertIn("kind=identifier", ev.stdout)
+
+
+class WindowsTest(unittest.TestCase):
+    """Doc ids and exclude globs use "/" on every OS, and the CLI prints under a legacy code page."""
+
+    def test_relative_paths_use_slashes(self):
+        import ntpath
+        rel = sources._rel(r"C:\Users\me\docs\libnl-3.9.0\lib\route\link.c", r"C:\Users\me\docs", ntpath)
+        self.assertEqual(rel, "libnl-3.9.0/lib/route/link.c")
+        src = config.Source(name="libnl", type="cdoc", paths=[], exclude=["*/tests/*"])
+        self.assertFalse(sources._matches(sources._rel(r"C:\d\libnl\tests\t.c", r"C:\d", ntpath), src))
+
+    def test_cli_prints_emoji_under_cp949(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PYTHONIOENCODING="cp949", DEV_DOCS_INDEX=os.path.join(tmp, "\U0001f680"))
+            proc = subprocess.run([sys.executable, os.path.join(SERVER, "devdocs_cli.py"), "search", "x", "--json"],
+                                  capture_output=True, env=env)
+            self.assertNotIn(b"UnicodeEncodeError", proc.stderr)
+            self.assertIn("\U0001f680".encode("utf-8"), proc.stdout)
 
 
 if __name__ == "__main__":

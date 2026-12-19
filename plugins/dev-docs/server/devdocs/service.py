@@ -1,6 +1,8 @@
 """What the three MCP tools do, without any MCP code (so the CLI and tests can call it)."""
 from __future__ import annotations
 
+import os
+
 from .config import index_dir
 from .store import Index, IndexMissing
 
@@ -8,6 +10,15 @@ MAX_K = 20
 DEFAULT_K = 5
 DEFAULT_MAX_CHARS = 4000
 MAX_CHARS_CAP = 20000
+
+CLI_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "devdocs_cli.py")
+
+
+def index_command() -> str:
+    """The command that builds the index on this machine, ready to paste (no `dev-docs` alias needed)."""
+    python = "py -3" if os.name == "nt" else "python3"
+    return f'{python} "{CLI_PATH}" index'
+
 
 NO_INDEX_MESSAGE = ("색인이 없음, `dev-docs index`를 먼저 실행하세요. "
                     "(No index yet: run `dev-docs index` in a terminal first; see the dev-docs plugin README.)")
@@ -21,7 +32,8 @@ class Service:
         try:
             self.index.refresh()
         except IndexMissing:
-            return {"status": "no_index", "message": NO_INDEX_MESSAGE, "index_path": self.index.path}
+            return {"status": "no_index", "message": NO_INDEX_MESSAGE, "index_path": self.index.path,
+                    "index_command": index_command()}
         return None
 
     def search_docs(self, query: str, source: str | None = None, k: int = DEFAULT_K) -> dict:

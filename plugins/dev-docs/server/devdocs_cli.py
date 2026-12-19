@@ -109,7 +109,21 @@ def cmd_init_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def _utf8_stdio() -> None:
+    """Read and print UTF-8 everywhere. On Windows, Python defaults to the console's legacy code page
+    (cp949, cp1252), which can't print emoji or many non-ASCII titles and paths."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()
     p = argparse.ArgumentParser(prog="dev-docs", description="Local developer docs search (BM25).")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("index", help="build the index")
