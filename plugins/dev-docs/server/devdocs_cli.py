@@ -50,7 +50,8 @@ def cmd_search(args: argparse.Namespace) -> int:
         _print(res)
     else:
         for i, r in enumerate(res["results"], 1):
-            print(f"{i:2}. {r['score']:7.3f}  {r['doc_id']}\n    {r['title']}\n    {r['snippet'][:160]}")
+            mark = "  [source, no doc comment]" if r.get("kind") == "source" else ""
+            print(f"{i:2}. {r['score']:7.3f}  {r['doc_id']}{mark}\n    {r['title']}\n    {r['snippet'][:160]}")
         if not res["results"]:
             print(res.get("message", "no results"))
     return 0 if res.get("status") == "ok" else 1

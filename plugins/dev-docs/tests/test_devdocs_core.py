@@ -186,7 +186,8 @@ class IndexTest(unittest.TestCase):
         self.assertEqual(top["doc_id"], "libnl:libnlx/lib/link.c#nlx_link_set_mtu")
         self.assertEqual(top["source"], "libnl")
         self.assertLessEqual(len(top["snippet"]), 300)
-        self.assertEqual(set(top), {"doc_id", "title", "source", "score", "snippet"})
+        self.assertEqual(set(top), {"doc_id", "title", "source", "kind", "score", "snippet"})
+        self.assertEqual(top["kind"], "doc")
 
     def test_search_source_filter_and_k(self):
         res = self.service.search_docs("link", source="man", k=50)
