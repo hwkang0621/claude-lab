@@ -6,6 +6,8 @@ allowed-tools:
   - Grep
   - Glob
   - Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/avc_parse.py" *)
+  - Bash(python "${CLAUDE_SKILL_DIR}/scripts/avc_parse.py" *)
+  - Bash(py -3 "${CLAUDE_SKILL_DIR}/scripts/avc_parse.py" *)
 ---
 
 # Explain AVC denials
@@ -37,8 +39,12 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/avc_parse.py" - <<'EOF'
 EOF
 ```
 
+If `python3` is not found or only opens the Microsoft Store (common on Windows, where the python.org installer adds
+`python` and `py` but no `python3`), run the same command with `python`, and if that fails too, with `py -3`. Use
+the first one that works for the rest of the session.
+
 Add `--json` for machine-readable output. Exit 1 means no AVC record was found: say so and show what a valid line
-looks like. If Bash or python3 is unavailable, do the same by hand: group by (scontext, tcontext, tclass, perms) and
+looks like. If Bash or Python is unavailable, do the same by hand: group by (scontext, tcontext, tclass, perms) and
 count. Explain each **unique** denial once, most frequent or most blocking first.
 
 ## 3. Find the cause, in this order
