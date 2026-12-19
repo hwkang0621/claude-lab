@@ -168,5 +168,25 @@ class CliTests(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
 
 
+class WindowsCodePageTest(unittest.TestCase):
+    """A legacy console code page (cp949 on Korean Windows) must not stop the output."""
+
+    def test_prints_emoji_under_cp949(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "input.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('type=AVC msg=audit(1734567890.123:456): avc:  denied  { write } for  pid=900 comm="demo" name="\U0001f680.sock" dev="tmpfs" ino=1 scontext=system_u:system_r:demo_t:s0 tcontext=system_u:object_r:var_run_t:s0 tclass=sock_file permissive=0\n')
+            env = dict(os.environ, PYTHONIOENCODING="cp949")
+            for extra in ([], ["--json"]):
+                cmd = [sys.executable, SCRIPT] + [] + extra + [path]
+                proc = subprocess.run(cmd, capture_output=True, env=env)
+                self.assertNotIn(b"UnicodeEncodeError", proc.stderr)
+                self.assertIn(proc.returncode, (0, 1))
+                if not extra:
+                    self.assertIn("\U0001f680".encode("utf-8"), proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
