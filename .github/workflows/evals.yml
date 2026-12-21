@@ -4,7 +4,8 @@ name: plugin-evals
 # Each run is a real Claude call on the CLAUDE_CODE_OAUTH_TOKEN subscription,
 # so cost is kept small:
 # - pull requests: only plugins changed in the PR (never all), plugin arm only (no baseline), 2 runs per case
-# - manual run: pick one plugin or all, and optionally add the no-plugin baseline
+# - manual run: pick one plugin or all, and optionally add the no-plugin baseline;
+#   with the baseline, eval_ablation_summary.py adds a with/without table (SPEC-003)
 # A plugin with an MCP server (.mcp.json) gets uv, its evals/setup.sh is run first,
 # and evals/.real-servers lets the eval start that server for real.
 # Like claude-review.yml, only the repo owner can start it.
@@ -25,6 +26,15 @@ on:
         type: choice
         options: [none, with-without]
         default: none
+      case_tag:
+        description: "Only cases with this tag (e.g. ablation); empty = all cases"
+        default: ""
+      runs:
+        description: "Runs per case; empty = each case's own runs"
+        default: ""
+      exclude_graders:
+        description: "with-without only: grader names left out of the compared score, space-separated (e.g. verdict)"
+        default: ""
 
 permissions:
   contents: read
@@ -136,12 +146,30 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           PLUGINS: ${{ steps.pick.outputs.plugins }}
           ABLATION: ${{ inputs.ablation || 'none' }}
+          CASE_TAG: ${{ inputs.case_tag }}
+          RUNS: ${{ inputs.runs }}
+          EXCLUDE_GRADERS: ${{ inputs.exclude_graders }}
         run: |
           # The step shell runs with -e; turn it off so one failing plugin doesn't skip the rest.
           set +e
           set -uo pipefail
           status=0
           mkdir -p eval-out
+          extra=()
+          if [ -n "${CASE_TAG:-}" ]; then
+            case "$CASE_TAG" in *[!a-z0-9-]*) echo "::error::bad case_tag"; exit 1;; esac
+            extra+=(--tag "$CASE_TAG")
+          fi
+          if [ -n "${RUNS:-}" ]; then
+            case "$RUNS" in *[!0-9]*) echo "::error::bad runs"; exit 1;; esac
+            [ "$RUNS" -ge 1 ] && [ "$RUNS" -le 6 ] || { echo "::error::runs must be 1..6"; exit 1; }
+            extra+=(--runs "$RUNS")
+          fi
+          excl=()
+          for gname in ${EXCLUDE_GRADERS:-}; do
+            case "$gname" in *[!a-z0-9-]*) echo "::error::bad grader name: $gname"; exit 1;; esac
+            excl+=(--exclude-grader "$gname")
+          done
           for p in $PLUGINS; do
             echo "::group::$p"
             target="plugins/$p"
@@ -172,6 +200,7 @@ jobs:
             claude plugin eval "$target" \
               ${allow[@]+--allow-tools "${allow[@]}"} \
               ${real[@]+"${real[@]}"} \
+              ${extra[@]+"${extra[@]}"} \
               --trust-plugin \
               --ablation "$ABLATION" \
               --model "$EVAL_MODEL" \
@@ -187,6 +216,13 @@ jobs:
               python3 -I .github/scripts/eval_failed_answers.py "eval-out/$p/aggregate-result.json" || true
             fi
             echo "::endgroup::"
+            if [ "$ABLATION" = "with-without" ] && [ -s "eval-out/$p/aggregate-result.json" ]; then
+              # SPEC-003: score, tokens, turns and cost per arm. --fields logs the run layout.
+              python3 -I .github/scripts/eval_ablation_summary.py "eval-out/$p/aggregate-result.json" \
+                --plugin "$p" --fields ${excl[@]+"${excl[@]}"} > "eval-out/$p/ablation.md" || true
+              cat "eval-out/$p/ablation.md" >> "$GITHUB_STEP_SUMMARY" || true
+              cat "eval-out/$p/ablation.md" || true
+            fi
             {
               echo "### $p (exit $rc)"
               echo '```'

@@ -50,8 +50,10 @@ skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict �
 픽스처는 작아서 grep에 유리해요. 실제 규모는 libnl 3.9.0 색인으로 사용자 머신에서 한 번 손으로 봐요(10개 질문, 켠 것과 끈 것 각 1회).
 
 ### 실행
-- `evals.yml` 수동 실행에 입력 두 개를 더해요. `case_tag`(예: `ablation`, 비우면 전부)와 `runs`(기본 2). `ablation`은 `with-without`을 골라요.
-- 요약 스크립트 `.github/scripts/eval_ablation_summary.py`가 결과 JSON과 실행 기록을 읽어 케이스·arm별 표를 Actions 요약에 Markdown으로 써요. 표준 라이브러리만 쓰고 `python3 -I`로 돌려요. 결과 JSON을 줄인 픽스처로 단위 테스트를 둬요.
+- `evals.yml` 수동 실행에 입력 세 개를 더해요. `case_tag`(예: `ablation`, 비우면 전부), `runs`(비우면 케이스에 적힌 횟수, 1~6), `exclude_graders`(비교 점수에서 뺄 형식 grader 이름, 공백으로 구분, 예: `verdict`). `ablation`은 `with-without`을 골라요.
+- 요약 스크립트 `.github/scripts/eval_ablation_summary.py`가 결과 JSON과 실행 기록을 읽어 케이스·arm별 표를 Actions 요약과 로그에 Markdown으로 써요. 표 아래에 판단 기준에 따른 참고 판단(유지 후보, 경계, 축소 후보, 차이 없음)을 한 줄 붙이고, 결정은 ADR 0009에서 해요. 표준 라이브러리만 쓰고 `python3 -I`로 돌려요.
+- 결과 JSON의 구조는 문서에 없어서, 스크립트는 알려진 이름(camelCase와 snake_case)을 차례로 찾고, 토큰·턴·도구 호출이 없으면 실행 기록(trace.jsonl)에서 세요. `--fields`로 첫 실행의 필드 목록을 로그에 남겨서, 다음 실제 실행에서 구조를 확인해요.
+- 단위 테스트는 `.github/scripts/tests/`에 두고 `validate.yml`이 PR마다 돌려요.
 - 사용량: 수동 실행만, 하루에 plugin 하나, 케이스당 2회, 실행당 상한 3달러, 모델 `claude-sonnet-5-5`(ADR 0004와 같아요).
 
 ### 결과 표 모양
@@ -67,7 +69,7 @@ skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict �
 |---|---|---|
 | 0 | 이 spec 확정 | PR #27 병합 |
 | 1 | 결과 JSON 확인: c-daemon-review를 `with-without`, 케이스당 1회로 수동 실행 | 토큰·턴 필드와 with-only 표시 방법을 이 spec에 적음 |
-| 2 | 요약 스크립트, workflow 입력, 테스트(PR 하나, 작업마다 commit) | 1단계 결과 JSON으로 표가 나오고 CI 통과 |
+| 2 | 요약 스크립트, workflow 입력, 테스트(PR 하나, 작업마다 commit) | CI 통과, 병합 뒤 수동 실행 한 번에서 표가 나오고 토큰·턴 칸이 채워짐 |
 | 3 | plugin별 비교용 케이스(plugin 하나에 PR 하나, `version` 올림) | 각 케이스가 켠 쪽에서 0.75 이상 |
 | 4 | c-daemon-review, selinux-tools, yocto-tools, dev-docs 측정 | 표 네 개 |
 | 5 | ADR 0009에 plugin별 결정 | 사용자 채택 |
@@ -100,7 +102,7 @@ GitHub Actions 실행 50720664848, c-daemon-review, `with-without`, 4케이스 �
 - subagent를 쓰는 child-process-dnsmasq는 켠 쪽 비용이 약 60% 더 들었어요.
 - `tool_used` grader(Skill, Agent)는 따로 표시하지 않아도 `[with-only, not scored]`로 빠졌어요.
 - 실행 로그에는 점수와 비용만 나오고 토큰·턴은 없어요. 결과 JSON(artifact)은 이 작업 환경에서 내려받지 못해서 필드 이름은 아직 몰라요. 2단계 요약 스크립트가 Actions 안에서 JSON을 읽어 토큰·턴을 표로 쓰게 해서 확인해요.
-- 형식 grader를 with-only로 표시하는 앞머리 키는 `claude plugin eval init` 템플릿(type, weight)에 없어요. 요약 스크립트가 형식 grader를 제외 목록으로 빼서 비교 점수를 따로 계산해요.
+- 형식 grader를 with-only로 표시하는 앞머리 키는 `claude plugin eval init` 템플릿(type, weight)에 없어요. CLI 안에 `with_only`라는 이름이 있어서 grader 앞머리 키일 가능성이 높고, 3단계에서 케이스에 붙여 확인해요. 그전까지는 요약 스크립트의 `exclude_graders`로 빼요.
 - 해석: 지금 케이스는 교과서적인 버그라 모델 혼자서도 다 찾아요. c-daemon-review의 결론은 3단계 비교용 케이스를 더한 뒤 내려요.
 
 ## 정한 것
