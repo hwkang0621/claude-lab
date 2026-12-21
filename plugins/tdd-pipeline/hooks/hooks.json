@@ -1,0 +1,28 @@
+{
+  "description": "tdd-pipeline: lock test files during implementation (PreToolUse) and run the tests when the implementer stops (SubagentStop). Both do nothing unless a run is active under .tdd/.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" guard_tests.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" subagent_stop.py",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}
