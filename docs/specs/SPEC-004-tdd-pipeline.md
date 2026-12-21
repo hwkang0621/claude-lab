@@ -213,6 +213,28 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. su
 - **Claude 없이:** 스크립트 단위 테스트(해시 비교와 되돌리기, 실패 출력 자르기, hook의 막기 판정, 앞머리 읽기, spec diff에서 바뀐 ID와 그 ID가 붙은 테스트 찾기). 케이스 검증(숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과)도 Claude 없이 CI에서 해요.
 - **Claude로:** 1단계 확인 1회, 2단계 PR의 eval(켠 쪽만, 직접 쓴 짧은 케이스), 4단계 시범.
 
+## 1단계 확인 결과(2026-12-21)
+시험 plugin `stage1-probe`(agent 하나, hook 넷, 케이스 하나)를 실험 브랜치 `exp/spec-004-stage1-probe`에 두고 plugin-evals를 수동으로 세 번 돌렸어요. 실행 50817265660, 50817594294, 50818244477이고, 각각 0.06달러, 합계 약 0.18달러예요(먼저 돌린 50816467485는 케이스 형식 오류로 Claude를 부르기 전에 멈춰 비용이 없었어요). 모델은 `--model claude-sonnet-5-5`, CLI는 2.1.353이에요. 실험 브랜치는 병합하지 않아요.
+
+| 확인할 것 | 결과 |
+|---|---|
+| hook 입력의 agent 구분 | subagent 안에서 난 PreToolUse, SubagentStart, SubagentStop 입력에 `agent_id`와 `agent_type`이 있어요. `agent_type`은 `<plugin>:<agent>` 꼴(`stage1-probe:probe-writer`)이에요. 메인 세션의 도구 호출에는 둘 다 없어요. 그래서 subagent를 쓰는 구성(3, 4, 5번)은 `phase` 파일 없이도 hook이 단계를 알아요. |
+| hook으로 막기 | PreToolUse hook이 exit 2를 내면 그 Write가 막히고 파일이 생기지 않았어요. 막힌 호출은 trace의 result 이벤트 `permission_denials`에 남아서 "구현 중 테스트 변경 시도"를 셀 수 있어요. |
+| plugin agent 앞머리의 hooks | 돌지 않았어요. agent 파일 앞머리에 PreToolUse hook을 적었지만 한 번도 불리지 않았고, `claude plugin validate --strict`는 아무 경고도 내지 않았어요. hook은 plugin의 `hooks/hooks.json`에만 둬요. |
+| `model:`과 `--model` | agent 앞머리의 `model: haiku`가 이겼어요. 메인 세션은 `--model`대로 `claude-sonnet-5-5`, subagent는 `claude-haiku-5-5`로 돌았어요. `--model`은 메인 세션에만 적용돼요. |
+| SubagentStop으로 이어 가기 | SubagentStop hook이 `{"decision": "block", "reason": "..."}`를 내면 subagent가 멈추지 않고 reason의 일을 더 했어요. 두 번째 SubagentStop 입력에는 `stop_hook_active: true`가 와서, 이 값으로 무한 반복을 막을 수 있어요. 입력에 `last_assistant_message`와 `agent_transcript_path`도 있어요. |
+| subagent 비용 | `costUsd`(0.0588)에 subagent 비용이 들어가요. trace의 result 이벤트 `total_cost_usd`와 같고, `modelUsage`에 모델별 토큰과 비용이 따로 있어요(sonnet 0.0568, haiku 0.0019). trace의 `usage`는 메인 세션 것만이라 토큰은 `modelUsage`를 더해야 해요. subagent의 assistant 메시지도 trace에 들어가고 `parent_tool_use_id`로 구분돼요. |
+| `--keep-temp` 작업 폴더 | `/tmp/claude-eval-<임의>/`에 남아요. `out/trace.jsonl`, `config/`, 그리고 작업 폴더 `home/cwd`가 있어요. Actions 러너에서는 실행이 끝나면 폴더가 읽기 전용이 되고 `home/`, `tmp/`가 `sealed/` 아래로 옮겨져 권한 000으로 봉인돼요. 읽으려면 `chmod 700 <폴더> <폴더>/sealed`가 필요하고, CLI는 그 안에서 git처럼 작업 폴더의 설정을 읽는 프로그램을 돌리지 말라고 경고해요. 셸 도구를 허용한 plugin은 workflow가 `/tmp/eval-plugins/<plugin>`으로 복사해서 돌려요. |
+| scaffold와 네트워크 | `scaffold_script`는 prompt.md 앞머리가 아니라 케이스 폴더의 `case.yaml`에 `context.scaffold_script: <케이스 폴더 기준 파일 경로>`로 적어요. prompt.md와 `graders/`는 그대로 같이 써요. `--scaffold`를 줘야 돌고, 러너 사용자로 sandbox 밖에서, 작업 폴더(`home/cwd`)에서 인자 없이 돌아요. 그 안에서 GitHub의 libnl 커밋 하나를 `git fetch --depth 1 <url> <해시>`로 1초 안에 받았고, 받은 역사는 커밋 1개였어요. |
+
+이 결과로 본문의 다음을 정했어요.
+- 테스트 보호 hook은 `agent_type`으로 단계를 알고, `phase` 파일은 한 문맥에서 도는 2번 구성에만 써요.
+- green 확인은 `implementer`의 SubagentStop hook으로 하고, `stop_hook_active`와 `.tdd/<run-id>/`의 라운드 수로 3번 상한을 지켜요.
+- 1차의 "모든 agent를 sonnet으로"는 agent 파일의 `model:`을 sonnet으로 둬서 맞추고, designer만 opus로 바꾼 실행은 agent 파일을 바꾼 모드로 해요. `--model`로는 바뀌지 않아요.
+- 비용은 `costUsd`, 토큰은 trace result의 `modelUsage` 합으로 재요. SPEC-003 요약 스크립트에 `modelUsage` 읽기를 더해요(3단계).
+- 숨은 테스트를 돌리는 CI 단계는 봉인된 작업 폴더를 열고, 소스를 `.git` 없이 새 폴더로 복사해 빌드와 테스트를 돌려요. 실제 수정과 같은 곳은 git 대신 새로 받은 부모 커밋과 `diff -ruN`으로 비교해요.
+- scaffold는 `case.yaml`의 `context.scaffold_script`로 수정 커밋의 부모를 얕게 받아요. workflow는 `evals/.scaffold`가 있는 plugin에만 `--scaffold`를 줘요(실험 브랜치에서 쓴 방식, 3단계 PR에서 main에 넣어요).
+
 ## 정한 것
 1. **비교 구성:** 1번(agent 하나)부터 5번(리뷰어 뺀 파이프라인)까지 다섯 구성을 재요. 1차는 1, 3, 4번을 케이스 2개로 돌리고, 결과를 본 뒤 2번과 5번을 더해요(2026-12-21 사용자가 spec 반영을 요청).
 2. **spec 관리:** 작업이 끝나도 남는 spec 파일과 완료 기준 ID, 테스트의 ID 표시, `spec_trace.py`, spec 대비 코드 리뷰, spec 변경 케이스를 넣어요(같은 날 같은 요청).
