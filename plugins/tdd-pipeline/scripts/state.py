@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Run state for the tdd-pipeline skill. Python 3 standard library only.
+
+    state.py start --goal TEXT|- [--mode M] [--build CMD] [--test CMD] [--spec-dir DIR]
+    state.py phase NAME
+    state.py status            front matter of every hand-off document, as JSON (no bodies)
+    state.py diff              write .tdd/<run>/diff.patch for the code reviewer
+    state.py finish [--blocked REASON]
+
+Paths are relative to the project folder ($CLAUDE_PROJECT_DIR, else the current folder).
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import snapshot_tests  # noqa: E402
+import tddlib  # noqa: E402
+
+PHASES = ("design", "design-review", "tests", "red", "implement", "green", "review", "fix", "done", "blocked")
+DOCS = ("00-task.md", "01-design.md", "02-design-review.md", "spec-trace.md", "03-tests.md", "04-impl.md",
+        "05-test-result.md", "05-test-check.md", "06-code-review.md")
+
+
+def fail(msg, code=2):
+    print(json.dumps({"error": msg}))
+    sys.exit(code)
+
+
+def need_run(root):
+    run = tddlib.current_run(root)
+    if run is None:
+        fail("no tdd-pipeline run here; start one with state.py start")
+    return run
+
+
+def new_run_id(base):
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    run_id, n = stamp, 1
+    while os.path.exists(os.path.join(base, run_id)):
+        n += 1
+        run_id = "%s-%d" % (stamp, n)
+    return run_id
+
+
+def exclude_from_git(root):
+    info = os.path.join(root, ".git", "info")
+    if not os.path.isdir(info):
+        return
+    path = os.path.join(info, "exclude")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if any(l.strip() in (".tdd/", ".tdd", "/.tdd/") for l in f):
+                return
+    except OSError:
+        pass
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n# tdd-pipeline run state\n.tdd/\n")
+    except OSError:
+        pass  # a sandbox may keep .git read-only; the diff leaves .tdd/ out by pathspec anyway
+
+
+def cmd_start(args, root):
+    goal = sys.stdin.read() if args.goal == "-" else args.goal
+    goal = goal.strip()
+    if not goal:
+        fail("--goal is empty")
+    mode = args.mode
+    if not mode:
+        try:
+            with open(os.path.join(tddlib.tdd_root(root), "mode"), encoding="utf-8") as f:
+                mode = f.read().strip()
+        except OSError:
+            mode = ""
+    mode = mode or tddlib.DEFAULT_MODE
+    if mode not in tddlib.MODES:
+        fail("unknown mode %r; use one of %s" % (mode, ", ".join(tddlib.MODES)))
+    base = tddlib.tdd_root(root)
+    os.makedirs(base, exist_ok=True)
+    run_id = new_run_id(base)
+    run = os.path.join(base, run_id)
+    os.makedirs(os.path.join(run, "logs"))
+    front = {"goal": goal.splitlines()[0][:200], "mode": mode, "spec_dir": args.spec_dir}
+    if args.build:
+        front["build_command"] = args.build
+    if args.test:
+        front["test_command"] = args.test
+    body = "## Request\n\n" + goal + "\n"
+    tddlib.write_doc(os.path.join(run, "00-task.md"), front, body)
+    spec_src = os.path.join(root, args.spec_dir)
+    if os.path.isdir(spec_src):
+        shutil.copytree(spec_src, os.path.join(run, "spec-base"))
+    else:
+        os.makedirs(os.path.join(run, "spec-base"))
+    tddlib.write_phase(run, "design")
+    with open(os.path.join(base, "current"), "w", encoding="utf-8") as f:
+        f.write(run_id + "\n")
+    exclude_from_git(root)
+    print(json.dumps({"run_dir": tddlib.rel_to_root(run, root), "run_id": run_id, "mode": mode}))
+
+
+def cmd_phase(args, root):
+    run = need_run(root)
+    if args.name not in PHASES:
+        fail("unknown phase %r; use one of %s" % (args.name, ", ".join(PHASES)))
+    tddlib.write_phase(run, args.name)
+    print(json.dumps({"phase": args.name}))
+
+
+def cmd_status(args, root):
+    run = need_run(root)
+    docs = {}
+    for name in DOCS:
+        path = os.path.join(run, name)
+        if os.path.exists(path):
+            docs[name] = tddlib.read_doc(path)
+    print(json.dumps({"run_dir": tddlib.rel_to_root(run, root), "phase": tddlib.read_phase(run),
+                      "mode": tddlib.run_mode(run), "counters": tddlib.load_counters(run), "docs": docs},
+                     ensure_ascii=False))
+
+
+def git_out(root, *args):
+    r = subprocess.run(["git"] + list(args), cwd=root, capture_output=True, text=True)
+    if r.returncode not in (0, 1):
+        raise RuntimeError(r.stderr.strip() or "git failed")
+    return r.stdout
+
+
+def cmd_diff(args, root):
+    run = need_run(root)
+    if shutil.which("git") is None or not os.path.isdir(os.path.join(root, ".git")):
+        fail("diff needs a git work tree")
+    exclude = ":(exclude)" + tddlib.TDD_DIR
+    try:
+        patch = git_out(root, "diff", "--no-color", "HEAD", "--", ".", exclude)
+        others = [f for f in git_out(root, "ls-files", "-z", "--others", "--exclude-standard", "--", ".",
+                                      exclude).split("\0") if f]
+        # Built objects and binaries that are not ignored by git are left out; the reviewer needs source only.
+        others = [rel for rel in others if not snapshot_tests.is_build_output(os.path.join(root, rel))]
+        for rel in others:
+            patch += git_out(root, "diff", "--no-color", "--no-index", "--", "/dev/null", rel)
+    except (RuntimeError, OSError) as e:
+        fail(str(e))
+    with open(os.path.join(run, "diff.patch"), "w", encoding="utf-8") as f:
+        f.write(patch)
+    print(json.dumps({"diff": tddlib.rel_to_root(os.path.join(run, "diff.patch"), root),
+                      "lines": patch.count("\n"), "new_files": len(others)}))
+
+
+def report_line(run):
+    tests = tddlib.read_doc(os.path.join(run, "03-tests.md"))
+    result = tddlib.read_doc(os.path.join(run, "05-test-result.md"))
+    check = tddlib.read_doc(os.path.join(run, "05-test-check.md"))
+    review = tddlib.read_doc(os.path.join(run, "06-code-review.md"))
+    counters = tddlib.load_counters(run)
+    phase = tddlib.read_phase(run)
+    status = result.get("status") or check.get("status") or "unknown"
+    if phase == "blocked":
+        status = "blocked"
+    return ("TDD RESULT status=%s red=%s rounds=%s blocked_test_edits=%s restored_test_files=%s review=%s mode=%s"
+            % (status, tests.get("red") or "n/a", result.get("round") or counters.get("green_rounds", 0),
+               counters.get("blocked_test_edits", 0), counters.get("restored_test_files", 0),
+               review.get("verdict") or "n/a", tddlib.run_mode(run)))
+
+
+def cmd_finish(args, root):
+    run = need_run(root)
+    if args.blocked:
+        tddlib.write_phase(run, "blocked")
+        with open(os.path.join(run, "blocked.md"), "w", encoding="utf-8") as f:
+            f.write(args.blocked.strip() + "\n")
+    else:
+        tddlib.write_phase(run, "done")
+    print(report_line(run))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--root", help="project folder (default: $CLAUDE_PROJECT_DIR or the current folder)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start")
+    s.add_argument("--goal", required=True, help="the request, or - to read it from stdin")
+    s.add_argument("--mode")
+    s.add_argument("--build")
+    s.add_argument("--test")
+    s.add_argument("--spec-dir", default="specs")
+    s = sub.add_parser("phase")
+    s.add_argument("name")
+    sub.add_parser("status")
+    sub.add_parser("diff")
+    s = sub.add_parser("finish")
+    s.add_argument("--blocked", help="stop the run as blocked, with this reason")
+    args = p.parse_args(argv)
+    root = tddlib.project_dir(root=args.root)
+    {"start": cmd_start, "phase": cmd_phase, "status": cmd_status, "diff": cmd_diff, "finish": cmd_finish}[args.cmd](
+        args, root)
+
+
+if __name__ == "__main__":
+    main()
