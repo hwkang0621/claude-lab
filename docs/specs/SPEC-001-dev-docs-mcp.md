@@ -79,7 +79,7 @@ plugins/dev-docs/
 | 1. BM25 | 코어(표준 라이브러리), 색인 명령, MCP 서버 3개 도구, `dev-docs-lookup` skill | 단위 테스트 통과, 픽스처에서 식별자 질문 recall@5 ≥ 0.9, 개발 PC의 실제 색인에서 손으로 10개 확인, plugin eval에서 API 질문에 `search_docs`를 부름 |
 | 2. 임베딩 | 로컬 임베딩 모델(다국어 소형 모델 후보), 벡터 저장, `mode=embedding` | 자연어·한국어 질문에서 BM25보다 recall@5가 높음, 모델 파일은 git 밖, CI는 이 단계 없이도 통과 |
 | 3. hybrid | 두 결과를 RRF(k=60)로 합침, 기본 모드 결정 | 세 모드 비교표(recall@5, MRR@10, 질의 시간)를 이 spec에 기록, 기본값을 ADR로 남김 |
-| 4. 연결 | `c-daemon-review` skill에 "dev-docs 도구가 있으면 API 시그니처를 원문으로 확인" 한 줄 추가(없으면 그대로 동작) | 기존 eval 점수 유지, 새 케이스에서 리뷰 중 `search_docs` 호출 |
+| ~~4. 연결~~ | ~~`c-daemon-review` skill에 "dev-docs 도구가 있으면 API 시그니처를 원문으로 확인" 한 줄 추가~~ c-daemon-review를 내려서 빠짐([ADR 0010](../adr/0010-plugin-ablation-results.md)) | — |
 
 ## 평가
 - **무료(Claude 없이):** `evals/retrieval/`의 질문으로 recall@5, MRR@10을 스크립트가 계산해요. CI에서는 픽스처 색인으로, 실제 코퍼스는 개발 PC에서 돌려요.

@@ -6,13 +6,6 @@
   },
   "plugins": [
     {
-      "name": "c-daemon-review",
-      "source": "./plugins/c-daemon-review",
-      "description": "Review skills and agents for C/C++ network daemons: libnl/netlink, GDBus/GVariant, child processes",
-      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/c-daemon-review",
-      "repository": "https://github.com/hwkang0621/claude-lab"
-    },
-    {
       "name": "c-tooling",
       "source": "./plugins/c-tooling",
       "description": "c-format-guard hooks: clang-format after C/C++ edits, cppcheck before git commit",
