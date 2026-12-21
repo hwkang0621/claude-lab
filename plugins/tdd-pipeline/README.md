@@ -43,3 +43,11 @@ All in `scripts/`, run with `python3 -I`: `state.py` (run state, phase, diff, re
 (red and green checks), `snapshot_tests.py` (lock and restore tests), `spec_trace.py` (criteria to tests),
 `guard_tests.py` (PreToolUse hook), `subagent_stop.py` (SubagentStop hook). Unit tests:
 `python3 -I tests/test_<name>.py` (CI runs them in `validate.yml`).
+
+## Cases
+
+`cases/` holds the cases for running the pipeline for real (SPEC-004 stage 3): a self-written MTU parser and
+three fixes from public projects (iproute2, libnl), each with a task, a short spec, and a hidden test that the
+run never sees. No project code is stored, only the repository URL and commit hashes. They are run with
+`claude -p` by `.github/workflows/tdd-pipeline-run.yml`, and `.github/scripts/tdd_case.py verify <case>`
+checks a case without Claude: its hidden test must fail before the real fix and pass after it.

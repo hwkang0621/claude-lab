@@ -1,0 +1,11 @@
+{
+  "title": "libnl: bond link settings read from netlink land in the wrong fields",
+  "repo": "https://github.com/thom311/libnl",
+  "parent": "641cd0e77761ed44f1d19dd073766c99732ddd5a",
+  "fix": "0554543dd6a38658355be93a869cb18953a63852",
+  "fix_date": "2025-07",
+  "hidden": {
+    "build": "{ make distclean || true; } >/dev/null 2>&1; { ./autogen.sh && ./configure --disable-cli --disable-static; } >/dev/null && make -j4 >/dev/null && cc -Iinclude .hidden/test_bond_parse.c -o .hidden/run lib/.libs/libnl-route-3.so lib/.libs/libnl-3.so",
+    "run": "LD_LIBRARY_PATH=lib/.libs .hidden/run"
+  }
+}

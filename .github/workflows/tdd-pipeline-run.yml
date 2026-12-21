@@ -1,0 +1,242 @@
+name: tdd-pipeline-run
+
+# SPEC-004 stage 3: run the tdd-pipeline for real with `claude -p` on one case from
+# plugins/tdd-pipeline/cases/, then build and run the case's hidden test on a copy of the work folder.
+# `claude plugin eval` mounts the work folder read-only for Bash, so the pipeline cannot build or write
+# .tdd/ there; here the work folder is an ordinary folder on a throwaway runner.
+#
+# - verify-cases: no Claude. On a pull request that changes a case or this runner, every case's hidden
+#   test must fail on the parent commit and pass on the fix.
+# - run: one real run on the CLAUDE_CODE_OAUTH_TOKEN subscription, capped by --max-budget-usd.
+#   Started by hand from the Actions tab, or on a pull request by adding the label "tdd-run", which
+#   runs mtu-trailing-chars in locked mode once. Like the other Claude workflows, owner only.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - "plugins/tdd-pipeline/**"
+      - ".github/scripts/tdd_case.py"
+      - ".github/workflows/tdd-pipeline-run.yml"
+  workflow_dispatch:
+    inputs:
+      case:
+        description: "Case under plugins/tdd-pipeline/cases/"
+        type: choice
+        options: [mtu-trailing-chars, iproute2-parse-validation, libnl-bond-parse, iproute2-json-pretty-arrays]
+        default: mtu-trailing-chars
+      config:
+        description: "SPEC-004 configuration: locked (4), subagent (3), plain (1, no plugin), single (2), lean (5)"
+        type: choice
+        options: [locked, subagent, plain, single, lean]
+        default: locked
+      max_budget_usd:
+        description: "Cost cap for the run; empty = 6 with the plugin, 3 without (SPEC-004 decision 4)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tdd-pipeline-run-${{ github.ref }}-${{ github.event.action == 'labeled' && 'run' || 'verify' }}
+  cancel-in-progress: false
+
+env:
+  RUN_MODEL: claude-sonnet-5-5
+
+jobs:
+  verify-cases:
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build tools for the cases
+        # libnl builds with autotools and needs flex and bison.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flex bison autoconf automake libtool pkg-config
+      - name: Hidden tests fail on the parent and pass on the fix
+        run: |
+          set -uo pipefail
+          status=0
+          for c in plugins/tdd-pipeline/cases/*/; do
+            echo "::group::$(basename "$c")"
+            python3 -I .github/scripts/tdd_case.py verify "$c" | tee /tmp/verify.log
+            rc=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            grep '^VERIFY ' /tmp/verify.log >> "$GITHUB_STEP_SUMMARY" || true
+            [ "$rc" -eq 0 ] || status=1
+          done
+          exit $status
+
+  run:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      (github.event_name == 'pull_request' &&
+       github.event.action == 'labeled' &&
+       github.event.label.name == 'tdd-run' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login == github.repository_owner &&
+       github.actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Check for CLAUDE_CODE_OAUTH_TOKEN
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1; fi
+      - uses: actions/checkout@v4
+        with:
+          # The agent works on this runner; leave no GitHub credentials in the checkout.
+          persist-credentials: false
+      - name: Pick case and configuration
+        env:
+          IN_CASE: ${{ inputs.case || 'mtu-trailing-chars' }}
+          IN_CONFIG: ${{ inputs.config || 'locked' }}
+          IN_BUDGET: ${{ inputs.max_budget_usd }}
+        run: |
+          set -eu
+          case "$IN_CASE" in *[!a-z0-9-]*|"") echo "::error::bad case"; exit 1;; esac
+          [ -f "plugins/tdd-pipeline/cases/$IN_CASE/case.json" ] || { echo "::error::no case $IN_CASE"; exit 1; }
+          case "$IN_CONFIG" in locked|subagent|plain|single|lean) ;; *) echo "::error::bad config"; exit 1;; esac
+          budget=$IN_BUDGET
+          if [ -z "$budget" ]; then
+            if [ "$IN_CONFIG" = plain ]; then budget=3; else budget=6; fi
+          fi
+          case "$budget" in *[!0-9.]*|"") echo "::error::bad max_budget_usd"; exit 1;; esac
+          {
+            echo "CASE=$IN_CASE"
+            echo "CONFIG=$IN_CONFIG"
+            echo "BUDGET=$budget"
+            echo "CASE_DIR=$GITHUB_WORKSPACE/plugins/tdd-pipeline/cases/$IN_CASE"
+            echo "WORK=$RUNNER_TEMP/work"
+            echo "OUT=$RUNNER_TEMP/out"
+          } >> "$GITHUB_ENV"
+          echo "case=$IN_CASE config=$IN_CONFIG budget=$budget model=$RUN_MODEL"
+      - name: Build tools for the case
+        if: env.CASE == 'libnl-bond-parse'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flex bison autoconf automake libtool pkg-config
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code CLI
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+      - name: Prepare the work folder
+        run: |
+          set -eu
+          mkdir -p "$OUT"
+          python3 -I .github/scripts/tdd_case.py prepare "$CASE_DIR" "$WORK"
+          if [ "$CONFIG" != plain ]; then
+            mkdir -p "$WORK/.tdd"
+            echo "$CONFIG" > "$WORK/.tdd/mode"
+          fi
+      - name: Run claude -p
+        id: claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          prompt=$(cat "$CASE_DIR/prompt.md")
+          plugin=()
+          if [ "$CONFIG" != plain ]; then
+            # Same task text in every configuration; with the plugin the skill is started by name,
+            # so the run measures the pipeline and not whether the model picks the skill.
+            prompt=$(printf '/tdd-pipeline:tdd-pipeline %s' "$prompt")
+            plugin=(--plugin-dir "$GITHUB_WORKSPACE/plugins/tdd-pipeline")
+          fi
+          cd "$WORK"
+          start=$(date +%s)
+          timeout 55m claude -p "$prompt" \
+            ${plugin[@]+"${plugin[@]}"} \
+            --model "$RUN_MODEL" \
+            --max-budget-usd "$BUDGET" \
+            --dangerously-skip-permissions \
+            --no-session-persistence \
+            --output-format stream-json --verbose \
+            > "$OUT/stream.jsonl" 2> "$OUT/stderr.log"
+          rc=$?
+          echo "claude exit $rc after $(( $(date +%s) - start ))s"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          tail -n 20 "$OUT/stderr.log" || true
+      - name: Report the run
+        if: always() && steps.claude.outcome != 'skipped'
+        run: |
+          set -u
+          {
+            echo "## tdd-pipeline run: $CASE ($CONFIG)"
+            echo
+            python3 -I .github/scripts/tdd_case.py report "$OUT/stream.jsonl" --case "$CASE" --config "$CONFIG"
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I .github/scripts/tdd_case.py report "$OUT/stream.jsonl" --json > "$OUT/summary.json" || true
+          # The run's hand-off documents; copied without following links.
+          if [ -d "$WORK/.tdd" ]; then cp -rP "$WORK/.tdd" "$OUT/tdd"; fi
+      - name: What the run changed
+        if: always() && steps.claude.outcome != 'skipped'
+        run: |
+          set -u
+          # Compare with a fresh copy of the case, so git never runs in the agent's work folder.
+          python3 -I .github/scripts/tdd_case.py prepare "$CASE_DIR" "$RUNNER_TEMP/base" >/dev/null
+          python3 -I .github/scripts/tdd_case.py changes "$RUNNER_TEMP/base" "$WORK" --diff "$OUT/change.diff" | tee "$OUT/changes.txt"
+          {
+            echo '### Changed files'
+            echo '```'
+            grep '^CHANGED ' "$OUT/changes.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Also in the log, so a run can be read without downloading the artifact.
+          echo "::group::change.diff (first 400 lines)"
+          head -n 400 "$OUT/change.diff"
+          echo "::endgroup::"
+          if [ -d "$OUT/tdd" ]; then
+            echo "::group::hand-off documents (first 40 lines each)"
+            find "$OUT/tdd" -type f -name '0*.md' | sort | while IFS= read -r f; do
+              echo "=== ${f#"$OUT/tdd/"}"
+              head -n 40 "$f"
+            done
+            echo "::endgroup::"
+          fi
+      - name: Hidden test
+        id: hidden
+        if: always() && steps.claude.outcome != 'skipped'
+        run: |
+          set -uo pipefail
+          python3 -I .github/scripts/tdd_case.py hidden "$CASE_DIR" "$WORK" | tee "$OUT/hidden.log"
+          rc=${PIPESTATUS[0]}
+          {
+            echo '### Hidden test'
+            echo '```'
+            tail -n 25 "$OUT/hidden.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.claude.outcome != 'skipped'
+        with:
+          name: tdd-run-${{ env.CASE }}-${{ env.CONFIG }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          include-hidden-files: true
+          retention-days: 30
+      - name: Judge
+        # Stage 3 asks for a passing TDD RESULT with red=yes and a passing hidden test (plain has no
+        # TDD RESULT line, so only the hidden test counts there).
+        if: always() && steps.claude.outcome != 'skipped'
+        run: |
+          set -u
+          line=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("tdd_result",""))' "$OUT/summary.json" 2>/dev/null || true)
+          echo "TDD RESULT line: ${line:-none}"
+          ok=yes
+          if [ "$CONFIG" != plain ]; then
+            case "$line" in *"status=pass"*"red=yes"*) ;; *) ok=no;; esac
+          fi
+          [ "${{ steps.hidden.outputs.rc }}" = "0" ] || ok=no
+          echo "stage 3 check: $ok" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$ok" = yes ]

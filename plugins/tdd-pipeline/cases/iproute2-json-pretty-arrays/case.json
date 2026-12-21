@@ -1,0 +1,12 @@
+{
+  "title": "iproute2: pretty JSON arrays, a change to existing spec criteria",
+  "repo": "https://github.com/iproute2/iproute2",
+  "parent": "a88b72c8d917f8d3cde77fcdd1e1584dfced04a7",
+  "fix": "c4c9a7fa10c58eb31f0123f4f7bb29ddcb765baf",
+  "fix_date": "2026-10",
+  "spec_change": true,
+  "hidden": {
+    "build": "cc -Wall -Iinclude .hidden/test_json_pretty_arrays.c lib/json_writer.c -o .hidden/run",
+    "run": ".hidden/run"
+  }
+}
