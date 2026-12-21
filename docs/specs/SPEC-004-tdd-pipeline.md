@@ -1,9 +1,9 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 확정 (PR #32 병합으로 승인), 1단계 확인 끝
+- 상태: 확정 (PR #32 병합으로 승인), 1단계 확인 끝, 2단계 구현
 - 날짜: 2026-12-21
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
-- 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md)
+- 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
 
 ## 목표
 C/C++ 버그 수정이나 작은 기능을 설계, 설계 리뷰, 테스트 먼저, 구현, 테스트 실행, 코드 리뷰 순서로 처리하는 workflow를 plugin 하나로 만들어요. agent마다 필요한 문서만 읽게 해서 문맥을 작게 두고, 테스트를 지키고 돌리는 것처럼 판단이 필요 없는 일은 hook과 스크립트에 맡겨요. 그리고 agent 하나부터 역할을 나눈 파이프라인까지 다섯 구성을 나란히 놓고, 어느 구성이 정답률이나 비용에서 나은지를 공개 프로젝트의 실제 버그 수정 커밋으로 재요.
@@ -234,6 +234,23 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - 비용은 `costUsd`, 토큰은 trace result의 `modelUsage` 합으로 재요. SPEC-003 요약 스크립트에 `modelUsage` 읽기를 더해요(3단계).
 - 숨은 테스트를 돌리는 CI 단계는 봉인된 작업 폴더를 열고, 소스를 `.git` 없이 새 폴더로 복사해 빌드와 테스트를 돌려요. 실제 수정과 같은 곳은 git 대신 새로 받은 부모 커밋과 `diff -ruN`으로 비교해요.
 - scaffold는 `case.yaml`의 `context.scaffold_script`로 수정 커밋의 부모를 얕게 받아요. workflow는 `evals/.scaffold`가 있는 plugin에만 `--scaffold`를 줘요(실험 브랜치에서 쓴 방식, 3단계 PR에서 main에 넣어요).
+
+## 2단계 구현에서 정한 것(2026-12-21)
+`plugins/tdd-pipeline` 0.1.0으로 구현했어요. 본문과 다르게 하거나 본문에 없던 것을 여기 적어요.
+
+- **스크립트:** 본문의 네 개에 더해 `tddlib.py`(앞머리 읽기, 실행 상태 같은 공용 함수), `state.py`(실행 시작, phase, `diff.patch`, 결과 줄), `subagent_stop.py`(SubagentStop hook), `py.sh`(hook이 `python3`, `python`, `py -3` 중 있는 것으로 스크립트를 띄움)를 뒀어요. 모두 표준 라이브러리만 써요.
+- **리뷰 문서는 hook이 저장:** 리뷰 agent는 읽기 전용이라 파일을 쓸 수 없어요. 그래서 리뷰어는 앞머리로 끝나는 답을 하고, SubagentStop hook이 입력의 `last_assistant_message`(없으면 agent transcript의 마지막 답)를 `02-design-review.md`, `06-code-review.md`, `05-test-check.md`로 저장해요. 앞머리가 없으면 `verdict: unknown`으로 저장해요. 진행 skill은 설계 리뷰의 unknown은 revise처럼 다루고, 코드 리뷰의 unknown은 한 번 다시 물은 뒤 넘어가요.
+- **spec 추적 결과는 `spec-trace.md`:** `spec_trace.py`는 설계 뒤, 테스트 작성 전에 돌아서 `03-tests.md`가 아직 없어요. 결과는 `.tdd/<run-id>/spec-trace.md`에 쓰고, `test-writer`가 그 파일을 읽어요. 시작할 때 spec 폴더를 `spec-base/`로 복사해 두고 그것과 비교해서, git이 없어도 돌아요. 지운 줄은 `deleted_without_mark`, 지웠던 ID를 다시 쓰면 `reused`로 보여 줘요.
+- **테스트 되돌리기:** `git checkout` 대신, 잠글 때 테스트 파일을 `.tdd/<run-id>/snapshot/`에 복사해 두고 거기서 되돌려요. 새로 쓴 테스트는 아직 커밋되지 않아서 git으로는 잠그기 전 상태로 되돌릴 수 없기 때문이에요. 구현 중에 새로 생긴 테스트 파일은 `rejected/`로 옮겨요. 빌드한 목적 파일과 바이너리는 테스트 파일로 보지 않아요.
+- **hook이 막는 범위:** 구현 단계의 테스트 파일에 더해, `designer`는 spec 폴더와 `01-design.md`만 쓸 수 있고, 각 agent는 `.tdd/` 아래에서 자기 문서만 쓸 수 있어요. Bash는 리다이렉트, `sed -i`, `tee`, `rm`, `mv`, `cp`, `git checkout` 같은 눈에 보이는 쓰기만 막고, 나머지는 라운드마다 해시 비교가 잡아요. `subagent` 모드(3번)에서는 hook이 아무것도 막지 않아요.
+- **새 함수의 링크 오류:** 설계가 새로 만들 함수는 `01-design.md`의 `new_functions`에 적어요. red 확인에서 이 함수들이 없어서 나는 오류만 red로 쳐요.
+- **결과 줄:** `state.py finish`가 `TDD RESULT status=<pass|fail|blocked> red=<yes|no|build-error|timeout> rounds=<n> blocked_test_edits=<n> restored_test_files=<n> review=<verdict> mode=<mode>` 한 줄을 내요. eval grader가 이 줄을 읽고, 4단계 측정에서도 "처음 쓴 테스트의 red"와 "구현 중 테스트 변경"을 여기서 세요.
+- **eval 케이스와 workflow:** 직접 쓴 케이스 `mtu-trailing-chars` 하나예요(작은 C 파서가 숫자 뒤 글자를 무시하는 버그, spec 기준 4개, 기존 테스트, Makefile). 작업 폴더를 scaffold로 만들어서, 3단계에 넣으려던 `evals/.scaffold` 옵트인을 이 단계로 당겼어요. 파이프라인 비용 상한 6달러(정한 것 4)는 `evals/.max-cost-usd`(1~6)로 plugin마다 정해요. CLI 도움말에 따르면 `--max-cost-usd`는 실행 하나가 아니라 plugin eval 한 번 전체의 상한이라, 정한 것 4의 "실행당"은 "plugin eval 한 번당"으로 적용해요.
+- **케이스 실행 횟수:** PR eval에서 이 케이스는 1회만 돌려요. 파이프라인 한 번이 10~20분 걸릴 수 있어서 ADR 0004의 2회로는 job 제한 30분을 넘을 수 있어요.
+- **agent 순서 grader:** `tool_order`의 형식을 확인하지 못해서, agent마다 불렸는지(`tool_used: Agent`)를 따로 봐요. 순서는 결과 줄과 `.tdd/`의 문서로 확인해요.
+- **Claude 없는 확인:** 스크립트 단위 테스트에 더해, eval 케이스의 작업 폴더에서 agent 역할을 손으로 흉내 내 spec 변경부터 결과 줄까지 도는 테스트(`tests/test_end_to_end.py`)를 CI에서 돌려요.
+- **모델:** 정한 것 3대로 agent 파일은 모두 `model: sonnet`이고, 3번 구성용 `test-checker`만 `haiku`예요.
+- **Windows:** hook은 bash로 `py.sh`를 부르므로 Git Bash가 있어야 해요. 아직 Windows에서 돌려 보지 않았어요.
 
 ## 고른 케이스(2026-12-21)
 1단계와 같이 libnl, iproute2에서 후보 8개를 찾아 보여 드렸고, 사용자가 추천 조합을 골랐어요("추천 조합으로"). dnsmasq는 저장소(thekelleys.org.uk)를 이 작업 환경에서 열 수 없어서 후보에 넣지 못했어요. Actions 러너에서는 받을 수 있어서, 케이스를 늘릴 때 다시 봐요.
