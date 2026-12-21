@@ -78,3 +78,44 @@ acceptance:
 ---
 ```
 완료 기준은 테스트 하나로 확인할 수 있게 써요. 설계 리뷰어는 완료 기준이 원인을 다 덮는지, 테스트로 확인할 수 있는지를 봐요.
+
+## 테스트 보호와 테스트 실행
+구성 C에만 켜요. hook은 `.tdd/<run-id>/phase` 파일이 있을 때만 움직여서, plugin을 설치해도 평소 작업에는 영향이 없어요.
+
+### 테스트 파일 보호
+1. **해시 기록:** `test-writer`가 끝나면 `scripts/snapshot_tests.py`가 `03-tests.md`의 `test_files`와 기존 테스트 파일(기본 패턴 `tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`, 바꿀 수 있음)의 해시를 `.tdd/<run-id>/tests.sha256`에 적어요.
+2. **PreToolUse hook:** 구현 단계에서 Edit, Write, MultiEdit가 테스트 파일을 건드리면 막고(exit 2) "테스트는 고칠 수 없어요. 설계가 틀렸다고 보면 `04-impl.md`에 이유를 적고 멈추세요"를 agent에 돌려줘요. 지금이 구현 단계인지는 hook 입력에 담긴 agent 종류로 알거나, 그 값이 없으면 진행 skill이 쓰는 `phase` 파일로 알아요.
+3. **마지막 확인:** Bash(`sed -i`, 리다이렉트)로 쓰는 것은 hook으로 다 막지 못해요. 그래서 구현 단계가 끝날 때마다 해시를 다시 비교하고, 바뀐 테스트 파일이 있으면 `git checkout`으로 되돌린 뒤 그 라운드를 실패로 쳐요. 결정적인 마지막 방어선이에요.
+
+plugin에 넣은 agent는 앞머리에 자기만의 hooks를 둘 수 없는 것으로 알고 있어서, hook은 plugin의 `hooks/hooks.json`에 두고 단계로 구분해요. 1단계에서 실제로 확인해요.
+
+### 테스트 실행
+`scripts/run_tests.py`가 앞머리의 `build_command`, `new_test_command`, `test_command`를 읽어 돌려요. 표준 라이브러리만 써요.
+- **red 확인:** 테스트 작성 뒤, 구현 전에 새 테스트만 돌려요. 실패해야 정상이에요. 통과하면 테스트가 버그를 잡지 못하는 것이라 `test-writer`에게 한 번 되돌려요. 컴파일 오류는 red로 치지 않아요. 다만 설계가 새 함수를 만든다고 적었으면 그 함수가 없어서 나는 링크 오류는 red로 쳐요.
+- **green 확인:** 구현 뒤 새 테스트와 기존 테스트를 모두 돌려요. 결과는 `05-test-result.md`에 써요. 실패한 테스트 이름과 실패 부분 앞뒤 40줄 이내만 넣고, 전체 로그는 `.tdd/<run-id>/logs/`에만 둬요.
+- **부르는 방법:** `implementer`의 SubagentStop hook이 green 확인을 돌리고, 실패하면 멈춤을 막고 실패 요약을 돌려줘서 구현을 이어 가게 하는 방식을 먼저 시도해요(3번까지). hook에서 agent를 구분하지 못하면, 진행 skill이 Bash로 스크립트를 부르고 실패 요약을 붙여 `implementer`를 다시 불러요.
+- **시간 제한:** 빌드와 테스트를 합쳐 기본 300초예요.
+
+## plugin 구성
+```
+plugins/tdd-pipeline/
+  .claude-plugin/plugin.json
+  agents/designer.md
+  agents/design-reviewer.md
+  agents/test-writer.md
+  agents/implementer.md
+  agents/code-reviewer.md
+  agents/test-checker.md        # 구성 B 측정용
+  skills/tdd-pipeline/SKILL.md  # 진행 순서, 반복 상한, 단계별로 부를 agent
+  skills/tdd-pipeline/handoff.md  # 넘기는 문서 형식(길어서 따로)
+  hooks/hooks.json              # PreToolUse 테스트 보호, SubagentStop 테스트 실행
+  scripts/run_tests.py
+  scripts/snapshot_tests.py
+  scripts/guard_tests.py
+  tests/test_*.py
+  evals/
+```
+- 이름은 `tdd-pipeline`이에요(kebab-case, `claude-`로 시작하지 않음).
+- 구성 B는 같은 plugin의 모드(`mode: combined`)로 두고 기본은 C예요. B는 측정용이라 측정이 끝나면 결과에 따라 남기거나 지워요.
+- agent, hook, 스크립트가 한 plugin에 같이 들어가요. ADR 0003은 리뷰와 스크립트 실행을 plugin으로 나누라고 했지만, 이 workflow는 한 단위로 움직여야 의미가 있어요. 리뷰 agent는 읽기 전용으로 두고, 이 예외는 구현 PR에서 새 ADR로 남겨요(결정 필요 5).
+- 다른 저장소에서 쓸 때는 설치만 하면 되고, 저장소마다 다른 빌드·테스트 명령은 `00-task.md`에 적거나 designer가 찾아서 `01-design.md`에 적어요.
