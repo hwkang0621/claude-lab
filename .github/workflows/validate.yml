@@ -35,6 +35,14 @@ jobs:
         run: |
           pipx install uv
           uv --version
+      - name: Run CI script tests
+        run: |
+          set -e
+          for t in .github/scripts/tests/test_*.py; do
+            [ -e "$t" ] || continue
+            echo "== $t"
+            python3 -I "$t"
+          done
       - name: Run plugin script tests
         run: |
           set -e
