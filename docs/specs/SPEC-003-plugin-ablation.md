@@ -71,8 +71,8 @@ skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict �
 | 1 | 결과 JSON 확인: c-daemon-review를 `with-without`, 케이스당 1회로 수동 실행 | 토큰·턴 필드와 with-only 표시 방법을 이 spec에 적음 |
 | 2 | 요약 스크립트, workflow 입력, 테스트(PR 하나, 작업마다 commit) | CI 통과, 병합 뒤 수동 실행 한 번에서 표가 나오고 토큰·턴 칸이 채워짐 |
 | 3 | plugin별 비교용 케이스(plugin 하나에 PR 하나, `version` 올림) | 각 케이스가 켠 쪽에서 0.75 이상 |
-| 4 | c-daemon-review, selinux-tools, yocto-tools, dev-docs 측정 | 표 네 개 |
-| 5 | ADR 0009에 plugin별 결정 | 사용자 채택 |
+| 4 | c-daemon-review, selinux-tools, yocto-tools 측정(dev-docs는 실제로 써 본 뒤) | 측정 기록 표(2026-12-21) |
+| 5 | plugin별 결정 | [ADR 0010](../adr/0010-plugin-ablation-results.md) 채택 |
 
 ## 판단 기준
 점수를 먼저 보고, 토큰과 턴은 그다음에 봐요. 맞는 답이 더 중요하고, 토큰은 점수가 같을 때만 의미가 있어요.
@@ -114,8 +114,9 @@ GitHub Actions 실행 50720664848, c-daemon-review, `with-without`, 4케이스 �
 | 2026-12-21 | selinux-tools | 50736339850 | 1.00 / 1.00 | +182% | +225% | $0.07 / $0.05 | 축소 후보 |
 | 2026-12-21 | yocto-tools | 50736789934 | 1.00 / 1.00 | +171% | +245% | $0.07 / $0.05 | 축소 후보 |
 | 2026-12-21 | selinux-tools (`boot-log-mixed`, 어려운 케이스) | 50750481831 | 1.00 / 1.00 | +230% | +300% | $0.14 / $0.10 | 축소 후보 |
+| 2026-12-21 | selinux-tools 0.2.0 (`boot-log-mixed`) | 50756057015 | 1.00 / 1.00 | +275% | +300% | $0.15 / $0.11 | 축소 후보 |
 
-세 plugin 모두 끈 쪽도 같은 답을 냈고, selinux-tools의 어려운 케이스에서도 끈 쪽이 세 문제를 모두 찾았어요. 그래서 selinux-tools는 설명을 줄이고 컴파일 검증을 더하기로 했어요([ADR 0009](../adr/0009-selinux-tools-verify-not-explain.md)). 바꾼 뒤 같은 케이스로 다시 재요.
+세 plugin 모두 끈 쪽도 같은 답을 냈고, selinux-tools의 어려운 케이스에서도 끈 쪽이 세 문제를 모두 찾았어요. selinux-tools는 설명을 줄이고 컴파일 검증을 더했지만([ADR 0009](../adr/0009-selinux-tools-verify-not-explain.md)) 토큰 차이는 그대로였어요. 비용은 skill 길이보다 턴 수에서 나와요. plugin별 결정은 [ADR 0010](../adr/0010-plugin-ablation-results.md)에 있어요. 만든 케이스로 하는 측정은 여기서 멈추고, 다음은 실제 큰 로그가 생겼을 때 재요.
 
 ## 정한 것
 1. **끈 쪽에 원문 주기:** 케이스의 `scaffold_script`로 작업 폴더에 원문을 복사해요. `--scaffold`는 직접 쓴 케이스가 있는 plugin에만 켜요(2026-12-21 사용자 결정).
