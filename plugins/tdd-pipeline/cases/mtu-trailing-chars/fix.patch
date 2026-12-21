@@ -1,0 +1,11 @@
+--- a/src/mtu.c
++++ b/src/mtu.c
+@@ -13,7 +13,7 @@ int parse_mtu(const char *s, unsigned int *mtu)
+ 		return -EINVAL;
+ 	errno = 0;
+ 	v = strtol(s, &end, 10);
+-	if (errno)
++	if (errno || *end != '\0')
+ 		return -EINVAL;
+ 	if (v == 0) {
+ 		*mtu = MTU_DEFAULT;

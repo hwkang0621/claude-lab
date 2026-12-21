@@ -1,0 +1,9 @@
+{
+  "title": "Self-written MTU parser that accepts trailing characters",
+  "scaffold": "plugins/tdd-pipeline/tests/fixtures/mtu_project.sh",
+  "fix_patch": "fix.patch",
+  "hidden": {
+    "build": "make >/dev/null && cc -std=c99 -Wall -Isrc .hidden/test_mtu_hidden.c build/libmtu.a -o .hidden/run",
+    "run": ".hidden/run"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "title": "iproute2: time, rate and size parsers accept negative and out-of-range values",
+  "repo": "https://github.com/iproute2/iproute2",
+  "parent": "fa2309a9e91ed0634da763aed664380663e6b090",
+  "fix": "c99a85a7c8eb5cafbe0f4f681b108a58617c983b",
+  "fix_date": "2026-04",
+  "hidden": {
+    "build": "{ make clean || true; } >/dev/null 2>&1; ./configure >/dev/null && make -j4 SUBDIRS=lib >/dev/null && cc -Iinclude .hidden/test_parse_validation.c lib/libutil.a lib/libnetlink.a -lm -o .hidden/run",
+    "run": ".hidden/run"
+  }
+}
