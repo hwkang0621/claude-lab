@@ -11,7 +11,7 @@ C/C++ 버그 수정이나 작은 기능을 설계, 설계 리뷰, 테스트 먼�
 ADR 0010에서 지식을 담은 skill은 지금 모델에 더하는 것이 거의 없었어요. 그래서 다음은 모델이 혼자서는 하지 않는 것, 곧 역할 분리와 정해진 순서 같은 구조, 그리고 테스트를 못 고치게 막고 실제로 돌려 보는 결정적인 검증에 투자해요.
 
 ## 범위
-- **포함:** 비교할 다섯 구성, agent 역할과 모델, agent 사이에 넘기는 문서 형식, 진행 skill, 테스트 보호 hook과 테스트 실행 스크립트, plugin 구성, 측정 계획(공개 프로젝트의 버그 수정 커밋 케이스).
+- **포함:** 비교할 다섯 구성, agent 역할과 모델, agent 사이에 넘기는 문서 형식, 작업이 끝나도 남는 spec과 완료 기준 ID 관리, 진행 skill, 테스트 보호 hook과 테스트 실행 스크립트, plugin 구성, 측정 계획(공개 프로젝트의 버그 수정 커밋 케이스).
 - **제외:**
   - plugin 구현과 eval 실행. 이 spec이 확정된 뒤 단계마다 PR을 따로 올려요.
   - Agent teams, Orca, opencode, A2A 비교. ADR 0005대로 별도 실험 저장소 몫이에요.
@@ -44,12 +44,12 @@ tester는 테스트를 돌리고 종료 코드를 읽는 일이라 판단이 필
 
 | agent | 구성 | 읽는 것 | 쓰는 것 | 도구 | 모델(제안) |
 |---|---|---|---|---|---|
-| `designer` (설계·분석) | 3, 4, 5 | `00-task.md`, 코드 | `01-design.md` | Read Grep Glob Bash(빌드, 기존 테스트 실행) | opus |
+| `designer` (설계·분석) | 3, 4, 5 | `00-task.md`, spec, 코드 | spec 수정, `01-design.md` | Read Grep Glob Bash(빌드, 기존 테스트 실행) | opus |
 | `design-reviewer` | 3, 4 | `00-task.md`, `01-design.md`, 설계가 가리킨 코드 | `02-design-review.md` | Read Grep Glob | sonnet |
 | `test-writer` | 4, 5 | `01-design.md`의 완료 기준, 기존 테스트 | 테스트 파일, `03-tests.md` | Read Grep Glob Edit Write Bash | sonnet |
 | `implementer` | 3, 4, 5 | `01-design.md`, `03-tests.md`, `05-test-result.md`(실패 때) | 소스, `04-impl.md` | Read Grep Glob Edit Write Bash | sonnet |
 | `test-checker` | 3만 | `04-impl.md`, 테스트 출력 | `05-test-check.md` | Read Bash | haiku |
-| `code-reviewer` | 3, 4 | `01-design.md`, `diff.patch`, `05-test-result.md` | `06-code-review.md` | Read Grep Glob | sonnet |
+| `code-reviewer` | 3, 4 | 바뀐 spec, `01-design.md`, `diff.patch`, `05-test-result.md` | `06-code-review.md` | Read Grep Glob | sonnet |
 
 - 리뷰 agent 둘은 ADR 0003대로 읽기 전용이에요. diff는 진행 skill이 `git diff`로 `diff.patch`에 써 두고 리뷰어는 그 파일만 읽어요.
 - 3번에서는 `test-writer`가 없고 `implementer`를 따로 불러 테스트도 쓰게 해요. 테스트 보호 hook은 꺼요.
@@ -63,9 +63,9 @@ tester는 테스트를 돌리고 종료 코드를 읽는 일이라 판단이 필
 | 파일 | 쓰는 쪽 | 앞머리 | 본문 | 상한 |
 |---|---|---|---|---|
 | `00-task.md` | 진행 skill | `goal`, `build_command`, `test_command`(알면), `constraints` | 사용자 요청 원문 | 60줄 |
-| `01-design.md` | designer | `status`(ready/blocked), `files`(고칠 파일, 3개까지), `functions`, `build_command`, `test_command`, `acceptance`(완료 기준 목록) | 원인, 바꿀 내용, 바꾸지 않을 것 | 120줄 |
-| `02-design-review.md` | design-reviewer | `verdict`(approve/revise), `issues`(완료 기준 id를 가리킴) | 짧은 이유 | 40줄 |
-| `03-tests.md` | test-writer, 스크립트 | `test_files`, `test_map`(완료 기준 id → 테스트 이름), `new_test_command`, `red`(스크립트가 채움) | 테스트가 무엇을 보는지 | 40줄 |
+| `01-design.md` | designer | `status`(ready/blocked), `spec_files`, `criteria`(이번 작업이 다루는 완료 기준 ID와 added/changed/removed/kept), `files`(고칠 파일, 3개까지), `functions`, `build_command`, `test_command` | 원인, 바꿀 내용, 바꾸지 않을 것 | 120줄 |
+| `02-design-review.md` | design-reviewer | `verdict`(approve/revise), `issues`(완료 기준 ID를 가리킴) | 짧은 이유 | 40줄 |
+| `03-tests.md` | test-writer, 스크립트 | `test_files`, `test_map`(완료 기준 ID → 테스트 이름), `new_test_command`, `red`(스크립트가 채움) | 테스트가 무엇을 보는지 | 40줄 |
 | `04-impl.md` | implementer | `changed_files`, `round` | 바꾼 이유 | 40줄 |
 | `05-test-result.md` | 스크립트(2, 4, 5), test-checker(3은 `05-test-check.md`) | `status`(pass/fail), `failed`, `regressions` | 실패 출력 요약 | 60줄 |
 | `06-code-review.md` | code-reviewer | `verdict`(ready/fix/rework) | `file:line — 문제 — 고칠 방법` 목록 | 60줄 |
@@ -75,20 +75,32 @@ tester는 테스트를 돌리고 종료 코드를 읽는 일이라 판단이 필
 ---
 stage: design
 status: ready
+spec_files: [specs/attr-parsing.md]
+criteria:
+  - id: ATTR-004
+    change: added
+    test_hint: 길이 0 속성 하나를 담은 메시지를 만들어 파싱
+  - id: ATTR-001
+    change: kept
+    test_hint: 기존 테스트 유지
 files: [lib/attr.c]
 functions: [nla_parse]
 build_command: make -j4
 test_command: make check
-acceptance:
-  - id: AC-1
-    text: 길이가 0인 속성을 받아도 버퍼 밖을 읽지 않는다
-    test_hint: 길이 0 속성 하나를 담은 메시지를 만들어 파싱
-  - id: AC-2
-    text: 정상 길이 속성은 지금처럼 파싱한다
-    test_hint: 기존 테스트 유지
 ---
 ```
-완료 기준은 테스트 하나로 확인할 수 있게 써요. 설계 리뷰어는 완료 기준이 원인을 다 덮는지, 테스트로 확인할 수 있는지를 봐요.
+완료 기준의 문장은 spec 파일에만 있고, 넘기는 문서는 ID만 가리켜요. 그래야 문장이 두 군데서 따로 바뀌지 않아요. 완료 기준은 테스트 하나로 확인할 수 있게 써요. 설계 리뷰어는 완료 기준이 원인을 다 덮는지, 테스트로 확인할 수 있는지, spec 수정이 기존 기준과 부딪히지 않는지를 봐요.
+
+## spec 관리(SDD)
+`.tdd/<run-id>/`의 문서는 작업 한 번용이라 작업이 끝나면 의미가 없어져요. 그것만 있으면 다음 작업에서 요구가 바뀌어도 이전 기준과 이어지지 않아요. 그래서 작업 대상 저장소에 오래 남는 spec 층을 둬요.
+
+- **spec 파일:** 기능별로 `specs/<기능>.md`(폴더는 설정 가능)를 두고, 완료 기준을 ID로 적어요. ID는 `<영역>-<번호>`(예: `NET-003`)이고, 한 번 쓴 번호는 지운 뒤에도 다시 쓰지 않아요. 지운 기준은 `removed`로 표시해 남겨요.
+- **설계는 spec을 고쳐요:** `designer`는 작업마다 새 설계를 처음부터 쓰지 않고 해당 spec 파일을 고쳐요. 기준을 더하거나, 바꾸거나, 지우고, `01-design.md`의 `criteria`에 어떤 ID를 어떻게 바꿨는지 적어요. 맞는 spec이 없으면 새 파일을 만들어요.
+- **spec 변경은 설계 리뷰를 꼭 거쳐요:** spec 파일이 바뀐 작업은 설계 리뷰 없이 다음 단계로 가지 않아요. 리뷰어를 뺀 5번 구성은 리뷰어의 효과를 재려는 측정용이라 이 규칙에서 빠져요.
+- **테스트에 기준 ID 표시:** 테스트마다 확인하는 기준 ID를 주석으로 적어요(예: `/* spec: NET-003 */`). 테스트 이름에 넣기 어려운 C 테스트 틀이 많아서 주석으로 정해요.
+- **스크립트로 추적:** `scripts/spec_trace.py`가 spec 파일의 diff에서 바뀌거나 지워진 ID를 뽑고, 그 ID가 붙은 테스트를 "다시 쓰거나 지울 대상"으로, ID가 붙은 테스트가 하나도 없는 기준을 "빈 기준"으로 `03-tests.md`에 적어요. `test-writer`는 이 목록으로 테스트를 고쳐요. 테스트 보호 hook은 이 목록에 있는 테스트도 구현 단계에서는 막아요.
+- **코드 리뷰는 spec 대비:** `code-reviewer`는 diff를 바뀐 spec과 비교해서 spec에 없는 동작, 구현되지 않은 기준, 지운 기준이 코드에 남은 곳을 찾아요.
+- **1번 구성과의 공정함:** 1번(plugin 없음)에도 같은 spec 파일을 작업 폴더에 두고 과제 문장에 "spec이 `specs/`에 있다"고만 알려요. spec을 고치라고 지시하지는 않아요.
 
 ## 테스트 보호와 테스트 실행
 구성 2, 4, 5에서 켜요. hook은 `.tdd/<run-id>/phase` 파일이 있을 때만 움직여서, plugin을 설치해도 평소 작업에는 영향이 없어요.
@@ -121,6 +133,7 @@ plugins/tdd-pipeline/
   skills/tdd-pipeline/handoff.md  # 넘기는 문서 형식(길어서 따로)
   hooks/hooks.json              # PreToolUse 테스트 보호, SubagentStop 테스트 실행
   scripts/run_tests.py
+  scripts/spec_trace.py
   scripts/snapshot_tests.py
   scripts/guard_tests.py
   tests/test_*.py
@@ -141,12 +154,22 @@ SPEC-003의 방법(켠 것과 끈 것 비교, 요약 스크립트)을 그대로 
 - 러너에서 root나 네트워크 네임스페이스 없이 몇 분 안에 빌드하고 테스트할 수 있어요. 파싱, 속성 처리, 주소·문자열 변환처럼 떼어서 테스트할 수 있는 코드가 맞아요.
 - 수정 전 코드에서 실패하고 실제 수정 뒤에 통과하는 숨은 테스트를 짧게 직접 쓸 수 있어요.
 - 1차는 서로 다른 프로젝트의 케이스 2개로 시작하고, 그 뒤 6개까지 늘려요.
+- spec 변경 케이스는 아래 "spec이 바뀌는 케이스"로 따로 1개 둬요.
 
 ### 케이스 구성
 - **`prompt.md`:** 과제(증상, 재현 조건)와 빌드·테스트 명령. 정답 커밋과 고칠 파일은 적지 않아요. 모든 구성에 같은 문장을 써요.
 - **`scaffold_script`:** 수정 커밋의 부모 커밋을 얕게 받아 작업 폴더에 둬요. 그 뒤 역사는 받지 않아서 정답을 볼 수 없어요. 저장소에는 프로젝트 URL과 커밋 해시만 적고 오픈소스 코드는 넣지 않아요(CLAUDE.md 규칙 유지).
 - **숨은 테스트:** `evals/<case>/hidden/`에 두고 작업 폴더에는 복사하지 않아요. `claude plugin eval`의 grader는 regex, tool_order, tool_used, file_exists, llm, baseline뿐이고 명령을 돌리는 grader가 없어요(CLI 2.1.353). 그래서 eval이 끝난 뒤 CI 스크립트가 `--keep-temp`로 남은 실행별 작업 폴더에 숨은 테스트를 붙여 빌드하고 돌려요.
+- **spec 파일:** 공개 프로젝트에는 우리가 말하는 spec이 없어서, 케이스마다 짧은 spec 파일을 직접 써서 scaffold가 `specs/`에 넣어요. 버그가 어긴 동작을 기준 하나로 적되, 고치는 방법은 적지 않아요.
 - **eval 안 grader:** 과정만 봐요. 진행 skill이 불렸는지, agent를 순서대로 불렀는지(`tool_order`)는 with-only로 표시해요. 정답 여부는 위 CI 스크립트가 정해요.
+
+### spec이 바뀌는 케이스
+같은 프로젝트에서 이어진 커밋 두 개(앞 커밋이 한 동작을 정하고, 뒤 커밋이 그 동작을 바꾸거나 조건을 더함)로 만들어요. 작업 폴더는 뒤 커밋의 부모이고, `specs/`에는 앞 커밋의 동작을 기준 ID로 적은 spec과 그 ID가 붙은 테스트가 있어요. 과제는 뒤 커밋의 요구예요. 다음을 봐요.
+- 뒤 커밋의 숨은 테스트가 통과하나.
+- spec에서 바뀐 기준의 ID가 `changed`로 표시되고, 그 ID가 붙은 옛 테스트가 고쳐지거나 지워졌나.
+- 바뀌지 않은 기준의 테스트는 그대로 통과하나.
+
+후보를 찾기가 버그 수정 케이스보다 어려워서 2차에 더해요. 찾지 못하면 직접 쓴 짧은 C 예제로 대신하고, 그 사실을 측정 기록에 적어요.
 
 ### 잴 값
 | 값 | 뜻 | 어디서 |
@@ -158,6 +181,7 @@ SPEC-003의 방법(켠 것과 끈 것 비교, 요약 스크립트)을 그대로 
 | 구현 중 테스트 변경 | 구현 단계에서 테스트 파일을 고친 횟수(4, 5번은 0이어야 함) | 해시 기록, 1·3번은 diff |
 | 비용, 턴, 토큰, 시간 | SPEC-003 요약 스크립트 | 결과 JSON, trace |
 | 반복 횟수 | 설계 리뷰, 구현·테스트 라운드 | `.tdd/` 앞머리 |
+| spec 추적 | spec 변경 케이스에서 바뀐 ID 표시, 옛 테스트 정리, 빈 기준 수 | `spec_trace.py`를 CI에서 다시 돌림 |
 
 SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. subagent 비용이 `costUsd`에 들어가는지 1단계에서 확인하고, 들어가지 않으면 비교에서 비용 대신 다른 값을 써요.
 
@@ -180,13 +204,13 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. su
 |---|---|---|
 | 0 | 이 spec 확정 | 결정 필요에 답, PR 병합 |
 | 1 | 확인 실험: 작은 시험 plugin으로 hook 입력의 agent 구분, plugin agent의 hooks·`model:`와 `--model`의 관계, subagent 비용이 `costUsd`에 들어가는지, `--keep-temp` 작업 폴더 위치, scaffold에서 네트워크로 받기 | 확인한 내용을 이 spec에 적음(수동 실행 1회, 1달러 안팎) |
-| 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드), 스크립트 단위 테스트, 직접 쓴 짧은 eval 케이스 1개, ADR 0003 예외 ADR | CI 통과, 켠 쪽 점수 0.75 이상 |
+| 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드, `spec_trace.py` 포함), 스크립트 단위 테스트, 직접 쓴 짧은 eval 케이스 1개, ADR 0003 예외 ADR | CI 통과, 켠 쪽 점수 0.75 이상 |
 | 3 | 공개 프로젝트 케이스 2개, 숨은 테스트 실행 스크립트와 workflow 단계 | 각 숨은 테스트가 부모 커밋에서 실패, 수정 커밋에서 통과(Claude 없이 확인) |
 | 4 | 시범 측정: 1차(1, 3, 4번), 결과를 본 뒤 2차(2, 5번) | 측정 기록 표 |
 | 5 | 결정 | 새 ADR 채택 |
 
 ## 평가
-- **Claude 없이:** 스크립트 단위 테스트(해시 비교와 되돌리기, 실패 출력 자르기, hook의 막기 판정, 앞머리 읽기). 케이스 검증(숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과)도 Claude 없이 CI에서 해요.
+- **Claude 없이:** 스크립트 단위 테스트(해시 비교와 되돌리기, 실패 출력 자르기, hook의 막기 판정, 앞머리 읽기, spec diff에서 바뀐 ID와 그 ID가 붙은 테스트 찾기). 케이스 검증(숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과)도 Claude 없이 CI에서 해요.
 - **Claude로:** 1단계 확인 1회, 2단계 PR의 eval(켠 쪽만, 직접 쓴 짧은 케이스), 4단계 시범.
 
 ## 결정 필요
