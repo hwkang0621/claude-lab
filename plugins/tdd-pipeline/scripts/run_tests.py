@@ -79,14 +79,17 @@ class Runner:
             out, rc, timed_out = "", 124, True
         else:
             proc = subprocess.Popen(cmd, shell=True, cwd=self.root, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, start_new_session=True)
+                                    stderr=subprocess.STDOUT, start_new_session=os.name == "posix")
             timed_out = False
             try:
                 data, _ = proc.communicate(timeout=remaining)
             except subprocess.TimeoutExpired:
                 timed_out = True
+                killpg = getattr(os, "killpg", None)  # not on Windows
                 try:
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    if killpg is None:
+                        raise OSError("no process groups")
+                    killpg(proc.pid, signal.SIGKILL)
                 except OSError:
                     proc.kill()
                 data, _ = proc.communicate()
