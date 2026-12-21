@@ -24,13 +24,13 @@
 ### 잴 값
 | 값 | 뜻 | 어디서 읽나 |
 |---|---|---|
-| 점수 | 케이스의 grader 평균. 아래 "형식 grader"는 빼요 | `aggregate-result.json` |
-| 토큰 | 실행 한 번의 입력·출력 토큰 합 | 결과 JSON, 없으면 실행 기록(trace) |
-| 턴 | 실행 한 번의 assistant 턴 수 | 같음 |
+| 점수 | 케이스의 grader 평균. 아래 "형식 grader"는 빼요 | 실행의 `score`, `graders[]`(`name`, `passed`, `weight`, `withOnly`) |
+| 토큰 | 실행 한 번의 입력·출력 토큰 합(캐시 읽기 포함) | 결과 JSON에는 없어요. `tracePath`의 trace.jsonl에서 세요 |
+| 턴 | 실행 한 번의 assistant 턴 수 | 실행의 `turns` |
 | 도구 호출 | 도구별 호출 수 | 실행 기록 |
-| 비용 | 실행 한 번의 달러 | 결과 JSON |
+| 비용 | 실행 한 번의 달러 | 실행의 `costUsd` |
 
-결과 JSON의 구조는 문서에 없어요(`eval_failed_answers.py` 머리말). 토큰과 턴이 어디 있는지는 1단계에서 실제 결과로 확인하고, 이 표에 필드 이름을 적어요.
+결과 JSON의 구조는 문서에 없어서 2026-12-21 실행(50735047646)의 로그로 확인했어요. 실행 하나는 `cases[i].arms.<with|without>[j]`이고 필드는 `costUsd`, `durationSeconds`, `error`, `graders`, `judgeCostUsd`, `passed`, `score`, `skippedPaidGraders`, `startedAt`, `tracePath`, `turns`예요. 토큰은 trace에서 세서 캐시 읽기가 들어가므로, 실제 사용량은 비용으로 같이 봐요. subagent가 쓴 토큰은 trace에 빠질 수 있어요.
 
 ### 형식 grader
 skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict 줄)와 skill이 불렸는지 보는 grader(`tool_used: Skill`)는 끈 쪽이 맞힐 수 없어서 차이를 부풀려요. 이런 grader는 비교 점수에서 빼고 "plugin이 불렸나"만 따로 보여 줘요. `claude plugin eval --help`에 따르면 `with-without`에서는 with-only로 표시된 grader가 점수 대신 "plugin이 불렸나" 지표가 되고, `tool_used: Skill`은 따로 표시하지 않아도 여기에 들어가요. verdict 줄 같은 형식 grader를 with-only로 표시하는 방법은 1단계에서 확인해요.
@@ -102,8 +102,19 @@ GitHub Actions 실행 50720664848, c-daemon-review, `with-without`, 4케이스 �
 - subagent를 쓰는 child-process-dnsmasq는 켠 쪽 비용이 약 60% 더 들었어요.
 - `tool_used` grader(Skill, Agent)는 따로 표시하지 않아도 `[with-only, not scored]`로 빠졌어요.
 - 실행 로그에는 점수와 비용만 나오고 토큰·턴은 없어요. 결과 JSON(artifact)은 이 작업 환경에서 내려받지 못해서 필드 이름은 아직 몰라요. 2단계 요약 스크립트가 Actions 안에서 JSON을 읽어 토큰·턴을 표로 쓰게 해서 확인해요.
-- 형식 grader를 with-only로 표시하는 앞머리 키는 `claude plugin eval init` 템플릿(type, weight)에 없어요. CLI 안에 `with_only`라는 이름이 있어서 grader 앞머리 키일 가능성이 높고, 3단계에서 케이스에 붙여 확인해요. 그전까지는 요약 스크립트의 `exclude_graders`로 빼요.
+- 형식 grader를 with-only로 표시하는 앞머리 키는 `arm: with-only`예요(다른 값은 `both`). 2026-12-21 잘못된 값을 넣어 보니 CLI가 "Expected 'with-only' | 'both'"로 거절해서 확인했어요. 스크립트 실행을 보는 grader(selinux-tools의 parser-ran 등)와 출력 형식 grader에 붙여요. 붙이기 전까지는 요약 스크립트의 `exclude_graders`로 빼요.
 - 해석: 지금 케이스는 교과서적인 버그라 모델 혼자서도 다 찾아요. c-daemon-review의 결론은 3단계 비교용 케이스를 더한 뒤 내려요.
+
+## 측정 기록
+지금 케이스(짧은 로그·코드가 프롬프트 안에 있음)로 잰 결과예요. 스크립트 실행 grader와 형식 grader는 비교 점수에서 뺐어요.
+
+| 날짜 | plugin | 실행 | 점수(켬 / 끔) | 토큰 | 턴 | 비용(켬 / 끔, 케이스 평균) | 참고 판단 |
+|---|---|---|---|---|---|---|---|
+| 2026-12-21 | c-daemon-review | 50735047646 | 1.00 / 1.00 | +134% | +100% | $0.06 / $0.04 | 축소 후보 |
+| 2026-12-21 | selinux-tools | 50736339850 | 1.00 / 1.00 | +182% | +225% | $0.07 / $0.05 | 축소 후보 |
+| 2026-12-21 | yocto-tools | 50736789934 | 1.00 / 1.00 | +171% | +245% | $0.07 / $0.05 | 축소 후보 |
+
+세 plugin 모두 끈 쪽도 같은 답을 냈어요. 결정(ADR 0009)은 3단계의 비교용 케이스로 다시 잰 뒤 내려요.
 
 ## 정한 것
 1. **끈 쪽에 원문 주기:** 케이스의 `scaffold_script`로 작업 폴더에 원문을 복사해요. `--scaffold`는 직접 쓴 케이스가 있는 plugin에만 켜요(2026-12-21 사용자 결정).
