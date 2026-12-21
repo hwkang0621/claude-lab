@@ -1,7 +1,7 @@
 {
   "name": "selinux-tools",
   "displayName": "SELinux Tools",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Explain SELinux AVC denials and propose the smallest fix (relabel, boolean, port, minimal rule)",
   "author": {
     "name": "hwkang0621"
