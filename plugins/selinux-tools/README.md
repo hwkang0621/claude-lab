@@ -15,7 +15,22 @@ python3 skills/selinux-avc-explain/scripts/avc_parse.py /var/log/audit/audit.log
 journalctl -b --no-pager | grep 'avc:' | python3 skills/selinux-avc-explain/scripts/avc_parse.py --json
 ```
 
+Before answering, the skill checks every policy it proposes with `scripts/te_check.py` (also standard library only):
+
+```
+python3 skills/selinux-avc-explain/scripts/te_check.py - <<'EOF'
+allow netcfgd_t self:netlink_route_socket nlmsg_write;
+EOF
+python3 skills/selinux-avc-explain/scripts/te_check.py --policy tmp/work/.../policy.33 netcfgd.te
+```
+
+- `compile`: `checkmodule -M -m` (from `checkpolicy`). Bare rules are wrapped in a module with a generated `require` block, so only syntax is checked.
+- `names`: `seinfo` (from `setools`) looks up the types, classes and permissions in the target policy (`--policy`, or `/sys/fs/selinux/policy` on the device).
+- `interfaces`: refpolicy interface calls are built only when `/usr/share/selinux/devel/Makefile` exists.
+
+A check whose tool is missing is reported as skipped. Exit codes: 0 pass, 1 fail, 2 usage error, 3 no check could run.
+
 ## Tests
-- Parser unit tests: `python3 -I tests/test_avc_parse.py` (CI runs them in `validate.yml`).
+- Unit tests: `python3 -I tests/test_avc_parse.py` and `python3 -I tests/test_te_check.py` (CI runs them in `validate.yml`; the compile test is skipped when `checkmodule` is missing).
 - Evals: `evals/` holds `claude plugin eval` cases. They need Bash for the parser, so grant it:
   `claude plugin eval . --ablation none --runs 1 --allow-tools Bash` (needs the sandbox; on Linux install `bubblewrap` and `socat`).
