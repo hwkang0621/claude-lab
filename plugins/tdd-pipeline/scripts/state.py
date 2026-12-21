@@ -23,7 +23,7 @@ import tddlib  # noqa: E402
 
 PHASES = ("design", "design-review", "tests", "red", "implement", "green", "review", "fix", "done", "blocked")
 DOCS = ("00-task.md", "01-design.md", "02-design-review.md", "spec-trace.md", "03-tests.md", "04-impl.md",
-        "05-test-result.md", "05-test-check.md", "06-code-review.md")
+        "05-test-result.md", "05-test-check.md", "05-test-check-red.md", "06-code-review.md")
 
 
 def fail(msg, code=2):

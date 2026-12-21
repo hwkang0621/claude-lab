@@ -5,6 +5,8 @@ Does nothing unless a run is active. Then, by agent:
 
 - design-reviewer, code-reviewer, test-checker: these agents are read-only, so the hook saves the review they
   end with (front matter + short list) as 02-design-review.md, 06-code-review.md or 05-test-check.md.
+  The test-checker's first run in the red phase is also kept as 05-test-check-red.md and written into
+  03-tests.md as red (yes for fail, no for pass), so the subagent mode reports red like the other modes.
 - implementer, in locked and lean mode, in the implement phase: runs run_tests.py green. When the tests fail
   and fewer than 3 rounds have run, it answers {"decision": "block", "reason": ...} so the implementer goes on
   with the failure summary instead of stopping. In the fix phase (after code review) it records the result and
@@ -12,6 +14,7 @@ Does nothing unless a run is active. Then, by agent:
 """
 import json
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -74,6 +77,24 @@ def save_review(run, role, message):
         tddlib.write_doc(path, {key: "unknown"}, message.strip()[:4000])
 
 
+def record_red_check(run):
+    """subagent mode: the first test-checker run in the red phase is the red check. Keep its result apart,
+    since later checks overwrite 05-test-check.md, and write red into 03-tests.md like run_tests.py red does.
+    The tester reports only pass or fail, so a failing build counts as red here; the copy shows which it was."""
+    if tddlib.read_phase(run) != "red":
+        return
+    tests_doc = os.path.join(run, "03-tests.md")
+    if tddlib.read_doc(tests_doc).get("red"):
+        return
+    check = os.path.join(run, "05-test-check.md")
+    shutil.copyfile(check, os.path.join(run, "05-test-check-red.md"))
+    status = tddlib.read_doc(check).get("status")
+    red = {"fail": "yes", "pass": "no"}.get(status, "unknown")
+    if not os.path.exists(tests_doc):
+        tddlib.write_doc(tests_doc, {"test_files": []})
+    tddlib.set_front_matter_key(tests_doc, "red", red)
+
+
 def implementer_stop(root, run):
     phase = tddlib.read_phase(run)
     if phase not in ("implement", "green", "fix"):
@@ -103,6 +124,8 @@ def main():
     role = tddlib.role_of(data.get("agent_type"))
     if role in REVIEW_DOCS:
         save_review(run, role, last_message(data))
+        if role == "test-checker":
+            record_red_check(run)
         return 0
     if role == "implementer" and tddlib.green_hook_enabled(tddlib.run_mode(run)):
         answer = implementer_stop(root, run)
