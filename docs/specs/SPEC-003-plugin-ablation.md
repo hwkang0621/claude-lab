@@ -86,6 +86,23 @@ skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict �
 - **Claude 없이:** 요약 스크립트를 줄인 결과 JSON 픽스처로 단위 테스트해요.
 - **Claude로:** 1단계 한 번, 4단계 네 번, 경계에 걸린 plugin 재실행. 실행마다 비용 상한 3달러라 전체 상한은 약 15달러예요.
 
+## 1단계 결과(2026-12-21)
+GitHub Actions 실행 50720664848, c-daemon-review, `with-without`, 4케이스 × 2회 × 2 arm, 223초, 0.77달러.
+
+| 케이스 | 켬 | 끔 | 차이 | 실행당 비용(켬 / 끔) |
+|---|---|---|---|---|
+| child-process-dnsmasq | 1.00 | 1.00 | 0.00 | 0.10·0.09 / 0.06·0.06달러 |
+| gvariant-floating-unref | 1.00 | 1.00 | 0.00 | 0.05·0.04 / 0.05·0.04달러 |
+| netlink-leak-on-error | 1.00 | 0.75 | +0.25 | 0.05·0.04 / 0.04·0.05달러 |
+| no-trigger-shell-question | 1.00 | 1.00 | 0.00 | 0.02·0.02 / 0.03·0.02달러 |
+
+- netlink-leak-on-error에서 끈 쪽이 놓친 것은 skill의 verdict 줄을 보는 형식 grader 하나뿐이에요. 실제 버그 세 개는 끈 쪽도 두 번 다 찾았어요. 형식 grader를 빼면 네 케이스 모두 차이가 0이에요.
+- subagent를 쓰는 child-process-dnsmasq는 켠 쪽 비용이 약 60% 더 들었어요.
+- `tool_used` grader(Skill, Agent)는 따로 표시하지 않아도 `[with-only, not scored]`로 빠졌어요.
+- 실행 로그에는 점수와 비용만 나오고 토큰·턴은 없어요. 결과 JSON(artifact)은 이 작업 환경에서 내려받지 못해서 필드 이름은 아직 몰라요. 2단계 요약 스크립트가 Actions 안에서 JSON을 읽어 토큰·턴을 표로 쓰게 해서 확인해요.
+- 형식 grader를 with-only로 표시하는 앞머리 키는 `claude plugin eval init` 템플릿(type, weight)에 없어요. 요약 스크립트가 형식 grader를 제외 목록으로 빼서 비교 점수를 따로 계산해요.
+- 해석: 지금 케이스는 교과서적인 버그라 모델 혼자서도 다 찾아요. c-daemon-review의 결론은 3단계 비교용 케이스를 더한 뒤 내려요.
+
 ## 정한 것
 1. **끈 쪽에 원문 주기:** 케이스의 `scaffold_script`로 작업 폴더에 원문을 복사해요. `--scaffold`는 직접 쓴 케이스가 있는 plugin에만 켜요(2026-12-21 사용자 결정).
 2. **실행:** workflow는 소유자만 시작할 수 있어요(ADR 0002). Actions 탭의 plugin-evals에서 Run workflow로 plugin과 `with-without`을 골라 시작하거나, 소유자 권한으로 API를 불러 시작해요.
