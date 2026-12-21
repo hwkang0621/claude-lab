@@ -8,7 +8,6 @@ name: plugin-evals
 #   with the baseline, eval_ablation_summary.py adds a with/without table (SPEC-003)
 # A plugin with an MCP server (.mcp.json) gets uv, its evals/setup.sh is run first,
 # and evals/.real-servers lets the eval start that server for real.
-# evals/.scaffold runs each case's scaffold_script, and evals/.max-cost-usd raises the cost ceiling (SPEC-004).
 # Like claude-review.yml, only the repo owner can start it.
 
 on:
@@ -206,17 +205,6 @@ jobs:
             # EVAL_PATCH_MCP=1 lets setup.sh edit the plugin's files, only when we evaluate a copy.
             real=()
             if [ -e "plugins/$p/evals/.real-servers" ]; then real=(--allow-real-servers); fi
-            # SPEC-004: a plugin opts in to running its cases' scaffold_script (self-written work folders)
-            # with evals/.scaffold, and to a higher cost ceiling for agent pipelines with evals/.max-cost-usd
-            # (a whole number up to 6; the ceiling covers the whole plugin run, not one case).
-            if [ -e "plugins/$p/evals/.scaffold" ]; then real+=(--scaffold); fi
-            max_cost="$EVAL_MAX_COST_USD"
-            if [ -s "plugins/$p/evals/.max-cost-usd" ]; then
-              want=$(tr -d ' \n\r' < "plugins/$p/evals/.max-cost-usd")
-              case "$want" in ''|*[!0-9]*) echo "::error::bad $p/evals/.max-cost-usd"; exit 1;; esac
-              [ "$want" -ge 1 ] && [ "$want" -le 6 ] || { echo "::error::$p/evals/.max-cost-usd must be 1..6"; exit 1; }
-              max_cost=$want
-            fi
             if [ -x "$target/evals/setup.sh" ]; then
               patch=0
               [ "$target" != "plugins/$p" ] && patch=1
@@ -230,7 +218,7 @@ jobs:
               --ablation "$ABLATION" \
               --model "$EVAL_MODEL" \
               --threshold "$EVAL_THRESHOLD" \
-              --max-cost-usd "$max_cost" \
+              --max-cost-usd "$EVAL_MAX_COST_USD" \
               --no-publish \
               --keep-temp \
               --output-dir "$PWD/eval-out/$p" 2>&1 | tee "eval-out/$p.log"
