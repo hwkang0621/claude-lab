@@ -1,6 +1,6 @@
-"""End-to-end check of the scripts and hooks on the eval case's work folder, with no Claude.
+"""End-to-end check of the scripts and hooks on a small C project, with no Claude.
 
-Builds the mtu-trailing-chars scaffold, then plays each agent's part by hand: spec change and design, tests,
+Builds fixtures/mtu_project.sh, then plays each agent's part by hand: spec change and design, tests,
 red check, lock, a blocked test edit, a tampered test put back, the fix, the green check from the
 SubagentStop hook, the diff and the report line.
 
@@ -18,7 +18,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import HERE, read, run_script, tddlib, write  # noqa: E402
 
-SCAFFOLD = os.path.join(HERE, "..", "evals", "mtu-trailing-chars", "scaffold.sh")
+SCAFFOLD = os.path.join(HERE, "fixtures", "mtu_project.sh")
 TOOLS = all(shutil.which(t) for t in ("bash", "cc", "make", "ar", "git"))
 
 DESIGN = """---

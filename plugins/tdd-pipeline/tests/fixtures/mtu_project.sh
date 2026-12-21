@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Work folder for the mtu-trailing-chars case: a tiny C library with one parser, its spec with criterion IDs,
+# Work folder for test_end_to_end.py (and a stage-3 case later): a tiny C library with one parser, its spec with criterion IDs,
 # tests that point at the IDs, and a Makefile. The bug: parse_mtu() never checks what follows the number,
 # so "1500abc" is accepted and "0x5dc" silently becomes the default MTU. Self-written code, no network.
 set -eu
