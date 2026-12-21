@@ -1,6 +1,6 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 확정 (PR #32 병합으로 승인), 1·2단계 끝, 3단계 진행
+- 상태: 확정 (PR #32 병합으로 승인), 1·2·3단계 끝, 4단계 전
 - 날짜: 2026-12-21
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
@@ -205,7 +205,7 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 | 0 | 이 spec 확정 | 결정 필요에 답, PR 병합 |
 | 1 | 확인 실험: 작은 시험 plugin으로 hook 입력의 agent 구분, plugin agent의 hooks·`model:`와 `--model`의 관계, subagent 비용이 `costUsd`에 들어가는지, `--keep-temp` 작업 폴더 위치, scaffold에서 네트워크로 받기 | 확인한 내용을 이 spec에 적음(수동 실행 1회, 1달러 안팎). 2026-12-21 끝남: 실행 3회, 약 0.18달러 |
 | 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드, `spec_trace.py` 포함), 스크립트 단위 테스트, Claude 없는 전체 흐름 테스트, ADR 0003 예외 ADR | CI 통과(eval 케이스는 3단계로 옮김, 아래 "2단계 구현에서 정한 것") |
-| 3 | `claude -p`로 파이프라인을 돌리는 수동 workflow, 직접 쓴 케이스 1개(`mtu_project.sh`)와 공개 프로젝트 케이스 2개, 숨은 테스트 실행 스크립트 | 직접 쓴 케이스에서 결과 줄이 `status=pass red=yes`, 각 숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과(Claude 없이 확인) |
+| 3 | `claude -p`로 파이프라인을 돌리는 수동 workflow, 직접 쓴 케이스 1개(`mtu_project.sh`)와 공개 프로젝트 케이스 2개, 숨은 테스트 실행 스크립트 | 직접 쓴 케이스에서 결과 줄이 `status=pass red=yes`, 각 숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과(Claude 없이 확인). 2026-12-21 끝남: 실행 1회 0.26달러 |
 | 4 | 시범 측정: 1차(1, 3, 4번), 결과를 본 뒤 2차(2, 5번) | 측정 기록 표 |
 | 5 | 결정 | 새 ADR 채택 |
 
@@ -268,6 +268,8 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - **숨은 테스트:** 작업 폴더를 `.git`, `.tdd` 없이 새 폴더로 복사하고, `.hidden/`에 숨은 테스트를 넣어 `case.json`의 명령으로 빌드하고 돌려요. libnl은 다른 위치에서 만든 설정이 남지 않게 `make distclean` 뒤 다시 설정하고 빌드해요.
 - **판정:** `run` job의 마지막 단계는 plugin을 켠 구성에서 결과 줄이 `status=pass red=yes`이고 숨은 테스트가 통과해야 성공이에요. `plain`은 숨은 테스트만 봐요.
 - **mtu 케이스의 숨은 테스트:** 숫자 뒤에 붙은 문자(`1500abc`, `0x5dc`, `15 00`, `1500 `, `68k`)를 거절하고 지금 되는 값은 그대로 받는지 봐요. `+1500`이나 ` 1500`처럼 `strtol`이 받아들이는 앞쪽 형식은 spec이 정하지 않아서 넣지 않았어요.
+- **첫 실제 실행(2026-12-21):** PR #36에 `tdd-run` 라벨을 붙여 `mtu-trailing-chars`를 `locked`로 한 번 돌렸어요(실행 50832385451). 결과 줄은 `TDD RESULT status=pass red=yes rounds=1 blocked_test_edits=0 restored_test_files=0 review=ready mode=locked`이고 숨은 테스트도 통과해서 3단계 완료 기준을 채웠어요. designer, design-reviewer, test-writer, implementer, code-reviewer를 차례로 불렀고, 바꾼 파일은 `specs/mtu.md`, `src/mtu.c`, `tests/test_mtu.c` 세 개예요. 비용 0.26달러, 16턴, 58초였어요(모두 `claude-sonnet-5-5`, 캐시 읽기 약 39만 토큰, 출력 약 7천 토큰). 구현이 테스트를 고치려 한 일이 없어서, `--dangerously-skip-permissions`에서 hook이 막는지는 아직 확인하지 못했어요(막힌 도구 호출 0).
+- **사용량 다시 계산:** 작은 직접 쓴 케이스라 공개 프로젝트 케이스보다 훨씬 작아요. 본문의 1차 추정(12번 10~20달러)은 그대로 두고, 1차의 첫 공개 프로젝트 실행 비용을 보고 다시 계산해요.
 - **Claude 없이 확인(2026-12-21):** 네 케이스 모두 숨은 테스트가 부모에서 실패하고(mtu 4개, json 2개, parse 5개, bond 3개) 수정에서 통과했어요. libnl은 준비부터 두 번 빌드까지 약 1분이에요.
 
 ## 고른 케이스(2026-12-21)
