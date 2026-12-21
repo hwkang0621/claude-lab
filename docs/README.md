@@ -31,5 +31,6 @@
 - [0008 자동 PR 리뷰는 git으로 diff 전체를 읽고, 무엇을 읽었는지 매번 남긴다](adr/0008-review-reads-whole-diff.md) (채택)
 - [0009 selinux-tools는 설명을 줄이고, 제안한 정책을 컴파일로 검증한다](adr/0009-selinux-tools-verify-not-explain.md) (채택)
 - [0010 켠 것과 끈 것 비교 결과에 따라 c-daemon-review를 내리고 나머지는 유지한다](adr/0010-plugin-ablation-results.md) (채택)
+- [0011 tdd-pipeline은 agent, hook, 스크립트를 한 plugin에 둔다 (ADR 0003 예외)](adr/0011-tdd-pipeline-one-plugin.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
