@@ -4,6 +4,8 @@ Run from the repository root:  python3 -I plugins/tdd-pipeline/tests/test_snapsh
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,6 +72,14 @@ class SnapshotTest(unittest.TestCase):
         rc, out = self.verify()
         self.assertEqual(rc, 0, out)
 
+    def test_libtool_text_outputs_are_not_tests(self):
+        # automake/libtool leave text files next to the tests (dependency files, .lo/.la); a rebuild changes them.
+        write(self.root, "tests/.deps/check_all-check-all.Po", "# dummy\n")
+        write(self.root, "tests/libnl_test_util_la-nl-test-util.lo", "# libtool\n")
+        write(self.root, "tests/libnl-test-util.la", "# libtool\n")
+        rc, out = self.verify()
+        self.assertEqual(rc, 0, out)
+
     def test_verify_without_snapshot_is_a_no_op(self):
         os.remove(os.path.join(self.run, "tests.sha256"))
         rc, out = self.verify()
@@ -80,6 +90,50 @@ class SnapshotTest(unittest.TestCase):
         tddlib.write_phase(self.run, "done")
         r = run_script("snapshot_tests.py", ["snapshot"], root=self.root)
         self.assertEqual(r.returncode, 2)
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class SnapshotGitIgnoreTest(unittest.TestCase):
+    """In a git work folder, files git ignores are build outputs, not tests, even under tests/."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        write(self.root, ".gitignore", "/tests/check-all\n/tests/*.log\n")
+        write(self.root, "tests/test_a.c", "A\n")
+        write(self.root, "tests/check-all.c", "C\n")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A"],
+                       cwd=self.root, check=True)
+        # libtool wraps a test binary in a shell script: text, and rewritten by every build.
+        write(self.root, "tests/check-all", "#! /bin/sh\n# check-all - temporary wrapper script\n")
+        self.run = make_run(self.root, phase="red")
+        r = run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_ignored_files_are_not_snapshotted(self):
+        names = sorted(l.split("  ", 1)[1] for l in read(self.run, "tests.sha256").splitlines())
+        self.assertEqual(names, ["tests/check-all.c", "tests/test_a.c"])
+
+    def test_rebuilt_ignored_file_is_not_a_test_change(self):
+        write(self.root, "tests/check-all", "#! /bin/sh\n# rebuilt\n")
+        write(self.root, "tests/test-suite.log", "PASS\n")
+        r = run_script("snapshot_tests.py", ["verify"], root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_declared_test_file_counts_even_if_ignored(self):
+        tddlib.write_doc(os.path.join(self.run, "03-tests.md"), {"test_files": ["tests/check-all"]})
+        r = run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+        self.assertEqual(json.loads(r.stdout)["files"], 3)
+
+    def test_new_unignored_test_is_still_rejected(self):
+        write(self.root, "tests/test_extra.c", "new\n")
+        r = run_script("snapshot_tests.py", ["verify"], root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(json.loads(r.stdout)["added"], ["tests/test_extra.c"])
 
 
 if __name__ == "__main__":

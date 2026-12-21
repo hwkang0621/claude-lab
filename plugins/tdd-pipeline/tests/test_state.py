@@ -98,6 +98,20 @@ class StateTest(unittest.TestCase):
         self.assertEqual(out["docs"]["02-design-review.md"], {"verdict": "revise"})
         self.assertEqual(out["phase"], "design")
 
+    def test_status_flags_commands_that_are_not_commands(self):
+        run = os.path.join(self.root, self.start("--goal", "x")["run_dir"])
+        tddlib.write_doc(os.path.join(run, "01-design.md"),
+                         {"status": "ready", "build_command": "make", "test_command": "build lib/ then run the test"})
+        out = json.loads(run_script("state.py", ["status"], root=self.root).stdout)
+        self.assertEqual(len(out["problems"]), 1)
+        self.assertIn("01-design.md test_command", out["problems"][0])
+
+    def test_status_has_no_problems_for_real_commands(self):
+        run = os.path.join(self.root, self.start("--goal", "x")["run_dir"])
+        tddlib.write_doc(os.path.join(run, "01-design.md"), {"status": "ready", "test_command": "make test"})
+        out = json.loads(run_script("state.py", ["status"], root=self.root).stdout)
+        self.assertEqual(out["problems"], [])
+
     @unittest.skipUnless(HAVE_GIT, "needs git")
     def test_diff_includes_new_files_and_skips_tdd(self):
         git(self.root, "init", "-q")
