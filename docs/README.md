@@ -18,7 +18,7 @@
 - [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (확정, 1단계 구현 중)
 - [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (확정)
 - [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (확정, 구현 전)
-- [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (확정, 1단계 확인 끝, 케이스 정함, 구현 전)
+- [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (확정, 1단계 확인 끝, 케이스 정함, 2단계 구현)
 
 ### ADR
 - [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
@@ -31,5 +31,6 @@
 - [0008 자동 PR 리뷰는 git으로 diff 전체를 읽고, 무엇을 읽었는지 매번 남긴다](adr/0008-review-reads-whole-diff.md) (채택)
 - [0009 selinux-tools는 설명을 줄이고, 제안한 정책을 컴파일로 검증한다](adr/0009-selinux-tools-verify-not-explain.md) (채택)
 - [0010 켠 것과 끈 것 비교 결과에 따라 c-daemon-review를 내리고 나머지는 유지한다](adr/0010-plugin-ablation-results.md) (채택)
+- [0011 tdd-pipeline은 agent, hook, 스크립트를 한 plugin에 둔다 (ADR 0003 예외)](adr/0011-tdd-pipeline-one-plugin.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.

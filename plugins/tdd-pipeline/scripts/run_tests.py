@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Build and run the tests of a tdd-pipeline run. Python 3 standard library only.
+
+    run_tests.py red      after the tests are written, before any fix: the new tests must fail.
+                          Writes red: yes|no|build-error|timeout into 03-tests.md. Exit 0 only for yes.
+    run_tests.py green    after an implementation round: put back changed tests, then build and run the new
+                          tests and the whole suite. Writes 05-test-result.md. Exit 0 only for pass.
+    run_tests.py summary  one line from 05-test-result.md
+
+Commands come from the front matter: build_command and test_command from 01-design.md (else 00-task.md),
+new_test_command from 03-tests.md (else test_command). A compile error is not a red test, except a missing
+function that 01-design.md lists under new_functions. Full output goes to .tdd/<run>/logs/; the result
+document keeps the failing test names and at most 40 lines around the first failure.
+"""
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import snapshot_tests  # noqa: E402
+import tddlib  # noqa: E402
+
+DEFAULT_TIMEOUT = 300
+EXCERPT_LINES = 40
+BODY_LINES = 60
+
+FAIL_PATTERNS = (
+    re.compile(r"^\s*\S+:\d+:(\w+):FAIL\b"),                       # Unity
+    re.compile(r"^\s*FAIL(?:ED)?:?\s+(\S+)"),                      # automake, custom runners
+    re.compile(r"^\s*not ok \d+\s*-?\s*(.+?)\s*$"),                 # TAP
+    re.compile(r"^\s*\[\s+FAILED\s+\]\s+([A-Za-z_][\w./:]*)"),     # googletest
+    re.compile(r"^\s*\d+/\d+ Test\s+#\d+: (\S+) \.+\*+\s*Failed"),  # CTest
+    re.compile(r"^\s*(\S+:\d+):.*Assertion .* failed"),            # assert()
+)
+COMPILER_ERROR = re.compile(r"(:\d+(:\d+)?: (fatal )?error:|^\S+: error:|\berror: ld returned|undefined reference to)")
+MISSING_FUNC = (
+    re.compile(r"undefined reference to [`'\u2018\"](\w+)"),
+    re.compile(r"implicit declaration of function [`'\u2018\"](\w+)"),
+    re.compile(r"call to undeclared function [`'\u2018\"](\w+)"),
+    re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] (?:was not declared|undeclared)"),
+)
+FIRST_PROBLEM = re.compile(r"(error|FAIL|not ok|Assertion|Abort|Segmentation|timed out)", re.I)
+
+
+def commands(run):
+    task = tddlib.read_doc(os.path.join(run, "00-task.md"))
+    design = tddlib.read_doc(os.path.join(run, "01-design.md"))
+    tests = tddlib.read_doc(os.path.join(run, "03-tests.md"))
+
+    def pick(*vals):
+        for v in vals:
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+        return ""
+
+    build = pick(design.get("build_command"), task.get("build_command"))
+    suite = pick(design.get("test_command"), task.get("test_command"))
+    new = pick(tests.get("new_test_command"), suite)
+    funcs = design.get("new_functions")
+    return build, new, suite, [str(f) for f in funcs] if isinstance(funcs, list) else []
+
+
+class Runner:
+    def __init__(self, root, run, timeout, label):
+        self.root, self.run, self.label = root, run, label
+        self.deadline = time.monotonic() + timeout
+        self.timeout = timeout
+        self.steps = []
+
+    def step(self, name, cmd):
+        remaining = self.deadline - time.monotonic()
+        log = os.path.join(self.run, "logs", "%s-%s.log" % (self.label, name))
+        if remaining <= 0:
+            out, rc, timed_out = "", 124, True
+        else:
+            proc = subprocess.Popen(cmd, shell=True, cwd=self.root, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, start_new_session=os.name == "posix")
+            timed_out = False
+            try:
+                data, _ = proc.communicate(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                killpg = getattr(os, "killpg", None)  # not on Windows
+                try:
+                    if killpg is None:
+                        raise OSError("no process groups")
+                    killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    proc.kill()
+                data, _ = proc.communicate()
+            out = data.decode("utf-8", "replace")
+            rc = 124 if timed_out else proc.returncode
+        if timed_out:
+            out += "\n[tdd-pipeline] timed out after %d s (build and tests share one limit)\n" % self.timeout
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("$ %s\n%s" % (cmd, out))
+        res = {"name": name, "cmd": cmd, "rc": rc, "out": out, "timed_out": timed_out,
+               "log": tddlib.rel_to_root(log, self.root)}
+        self.steps.append(res)
+        return res
+
+
+def failed_names(out):
+    names = []
+    for line in out.splitlines():
+        for pat in FAIL_PATTERNS:
+            m = pat.match(line)
+            if m:
+                name = m.group(1).strip()
+                if name and not name.isdigit() and name not in names:
+                    names.append(name)
+                break
+    return names
+
+
+def classify_red(out, new_functions):
+    """'yes' for a failing test or a missing new function, 'build-error' for any other compile/link error."""
+    missing = set()
+    for pat in MISSING_FUNC:
+        missing.update(pat.findall(out))
+    errors = [l for l in out.splitlines() if COMPILER_ERROR.search(l)]
+    if not errors and not missing:
+        return "yes"
+    if missing and missing <= set(new_functions):
+        unexplained = [l for l in errors
+                       if not any(f in l for f in missing) and "ld returned" not in l]
+        return "yes" if not unexplained else "build-error"
+    return "build-error"
+
+
+def excerpt(out):
+    lines = out.splitlines()
+    idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(l)), max(0, len(lines) - EXCERPT_LINES))
+    start = max(0, idx - 10)
+    return lines[start:start + EXCERPT_LINES]
+
+
+def ensure_tests_doc(run):
+    path = os.path.join(run, "03-tests.md")
+    if not os.path.exists(path):
+        tddlib.write_doc(path, {"test_files": []})
+    return path
+
+
+def red(root, run, timeout):
+    build, new, _suite, funcs = commands(run)
+    if not new:
+        return 2, {"error": "no test command: set new_test_command in 03-tests.md or test_command in 01-design.md"}
+    r = Runner(root, run, timeout, "red")
+    result = None
+    if build and build != new:
+        b = r.step("build", build)
+        if b["timed_out"]:
+            result = "timeout"
+        elif b["rc"] != 0:
+            result = classify_red(b["out"], funcs)
+    if result is None:
+        t = r.step("new-tests", new)
+        if t["timed_out"]:
+            result = "timeout"
+        elif t["rc"] == 0:
+            result = "no"
+        else:
+            result = classify_red(t["out"], funcs)
+    tddlib.set_front_matter_key(ensure_tests_doc(run), "red", result)
+    tddlib.bump(run, "red_checks")
+    logs = [s["log"] for s in r.steps]
+    return (0 if result == "yes" else 1), {"red": result, "logs": logs}
+
+
+def green(root, run, timeout):
+    build, new, suite, _funcs = commands(run)
+    if not new:
+        return 2, {"error": "no test command: set new_test_command in 03-tests.md or test_command in 01-design.md"}
+    restored = {"changed": [], "deleted": [], "added": []}
+    if tddlib.guard_enabled(tddlib.run_mode(run)):
+        restored = snapshot_tests.verify(root, run)
+    touched = restored["changed"] + restored["deleted"] + restored["added"]
+    round_no = tddlib.bump(run, "green_rounds")
+    r = Runner(root, run, timeout, "green%d" % round_no)
+    steps_ok = True
+    if build and build != new:
+        steps_ok = r.step("build", build)["rc"] == 0
+    new_res = r.step("new-tests", new) if steps_ok else None
+    suite_res = None
+    if steps_ok and suite and suite != new:
+        suite_res = r.step("suite", suite)
+    failed = failed_names(new_res["out"]) if new_res and new_res["rc"] != 0 else []
+    regressions = []
+    if suite_res and suite_res["rc"] != 0:
+        regressions = [n for n in failed_names(suite_res["out"]) if n not in failed] or \
+            ["test_command exit %d" % suite_res["rc"]]
+    passed = all(s["rc"] == 0 for s in r.steps) and not touched
+    status = "pass" if passed else "fail"
+
+    body = []
+    if touched:
+        body.append("Test files were changed during implementation and have been put back: %s. "
+                    "This round counts as failed." % ", ".join(touched))
+    for s in r.steps:
+        if s["rc"] == 0:
+            continue
+        head = "### %s: %s (exit %d), full log %s" % (s["name"], s["cmd"], s["rc"], s["log"])
+        body.extend(["", head, "```"] + excerpt(s["out"]) + ["```"])
+        break
+    if len(body) > BODY_LINES:
+        body = body[:BODY_LINES - 1] + ["```"]
+    front = {"status": status, "round": round_no, "failed": failed, "regressions": regressions,
+             "restored_tests": touched, "logs": [s["log"] for s in r.steps]}
+    tddlib.write_doc(os.path.join(run, "05-test-result.md"), front, "\n".join(body).strip("\n"))
+    return (0 if passed else 1), {"status": status, "round": round_no, "failed": failed,
+                                  "regressions": regressions, "restored_tests": touched}
+
+
+def summary(run):
+    res = tddlib.read_doc(os.path.join(run, "05-test-result.md"))
+    if not res:
+        return 1, "status=none"
+    line = "status=%s round=%s failed=%s regressions=%s" % (
+        res.get("status"), res.get("round"), ",".join(res.get("failed") or []) or "-",
+        ",".join(res.get("regressions") or []) or "-")
+    return (0 if res.get("status") == "pass" else 1), line
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("cmd", choices=("red", "green", "summary"))
+    p.add_argument("--root", help="project folder (default: $CLAUDE_PROJECT_DIR or the current folder)")
+    p.add_argument("--timeout", type=int, default=int(os.environ.get("TDD_TEST_TIMEOUT", DEFAULT_TIMEOUT)),
+                   help="seconds for build and tests together (default 300)")
+    args = p.parse_args(argv)
+    root = tddlib.project_dir(root=args.root)
+    run = tddlib.current_run(root) if args.cmd == "summary" else tddlib.active_run(root)
+    if run is None:
+        print(json.dumps({"error": "no active tdd-pipeline run"}))
+        return 2
+    if args.cmd == "summary":
+        rc, line = summary(run)
+        print(line)
+        return rc
+    rc, out = (red if args.cmd == "red" else green)(root, run, args.timeout)
+    print(json.dumps(out, ensure_ascii=False))
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,54 @@
+# Hand-off documents
+
+Every step writes one file in `.tdd/<run-id>/`. The front matter (YAML between `---` lines) is for the skill
+and the scripts; the body is short and for the next agent. Criterion sentences live only in the spec files;
+hand-off documents refer to them by ID.
+
+| File | Written by | Front matter | Body | Max |
+|---|---|---|---|---|
+| `00-task.md` | `state.py start` | `goal`, `mode`, `spec_dir`, `build_command`, `test_command`, optional `test_patterns` | the request, word for word | 60 lines |
+| `01-design.md` | designer | `stage`, `status` (ready/blocked), `spec_files`, `criteria` (id, change, test_hint), `files` (at most 3), `functions`, `new_functions`, `build_command`, `test_command` | cause, change, what not to change | 120 lines |
+| `02-design-review.md` | design-reviewer, saved by the SubagentStop hook | `verdict` (approve/revise), `issues` | one reason per issue | 40 lines |
+| `spec-trace.md` | `spec_trace.py` | `added`, `changed`, `removed`, `deleted_without_mark`, `reused`, `retest`, `uncovered` | fixed note | |
+| `03-tests.md` | test-writer; `red` added by `run_tests.py red` | `test_files`, `test_map` (ID to test names), `new_test_command`, `red` (yes/no/build-error/timeout) | what each test checks | 40 lines |
+| `04-impl.md` | implementer | `changed_files`, `round` | why each change | 40 lines |
+| `05-test-result.md` | `run_tests.py green` (the SubagentStop hook in locked and lean) | `status` (pass/fail), `round`, `failed`, `regressions`, `restored_tests`, `logs` | first failure, at most 40 lines | 60 lines |
+| `05-test-check.md` | test-checker (subagent mode), saved by the hook | `status`, `failed` | failing output | 60 lines |
+| `06-code-review.md` | code-reviewer, saved by the hook | `verdict` (ready/fix/rework) | `file:line — problem — how to fix` | 60 lines |
+
+Other files in the run folder: `phase` (current step), `counters.json` (rounds, blocked and restored test
+edits), `spec-base/` (the spec as it was at the start), `tests.sha256` and `snapshot/` (the locked tests),
+`rejected/` (test files added during the fix), `diff.patch` (for the code reviewer), `logs/` (full output).
+
+## Spec files
+
+`specs/<feature>.md` in the project (the folder is `spec_dir` in `00-task.md`). Criteria are list lines:
+
+```
+- NET-003: a zero-length attribute is accepted and parsed as empty
+- NET-002 (removed): attributes longer than 64 bytes are truncated
+```
+
+An ID is `<AREA>-<number>`. A number is never reused, so a dropped criterion keeps its line with
+`(removed)`. One criterion is one behaviour that one test can check. If the project already has a spec
+format with IDs, keep it and point `spec_dir` at it.
+
+## Tests
+
+Each test carries the IDs it checks in a comment: `/* spec: NET-003 */`, `// spec: NET-003, NET-004`.
+`spec_trace.py` uses these to find tests to rewrite when a criterion changes and criteria with no test.
+
+Test files are the files listed in `03-tests.md` plus every file matching the test patterns (default
+`tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`; set `test_patterns` in `00-task.md` for another layout).
+Built objects and binaries are not test files.
+
+## Modes
+
+| Mode | Measurement configuration | Agents | Test lock and test script |
+|---|---|---|---|
+| `locked` (default) | 4 | designer, design-reviewer, test-writer, implementer, code-reviewer | yes |
+| `lean` | 5 | designer, test-writer, implementer | yes |
+| `single` | 2 | none, one context | yes (by phase) |
+| `subagent` | 3 | designer, design-reviewer, implementer (tests, then fix), test-checker, code-reviewer | no |
+
+Configuration 1 of SPEC-004 is the plugin turned off. Pick a mode for a project with `echo lean > .tdd/mode`.

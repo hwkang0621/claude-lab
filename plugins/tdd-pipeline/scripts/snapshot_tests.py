@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Lock the tests of a tdd-pipeline run. Python 3 standard library only.
+
+    snapshot_tests.py snapshot   after the red check: hash every test file and keep a copy
+    snapshot_tests.py verify     after each implementation round: put back changed or deleted tests,
+                                 move new test files out to .tdd/<run>/rejected/; exit 1 if anything changed
+
+Test files are those listed in 03-tests.md (test_files) plus every file that matches the run's test
+patterns (00-task.md test_patterns, default tests/**, test_*.c, *_test.c, *_test.cc).
+The copies under .tdd/<run>/snapshot/ are what gets restored, so tests that are not committed yet are safe too.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tddlib  # noqa: E402
+
+HASH_FILE = "tests.sha256"
+COPY_DIR = "snapshot"
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+BUILD_SUFFIXES = (".o", ".obj", ".a", ".so", ".d", ".gcda", ".gcno", ".log", ".trs", ".pyc", ".exe")
+
+
+def is_build_output(path):
+    """Objects, logs and binaries built from the tests are not tests; rebuilding them must not count as a change."""
+    if path.endswith(BUILD_SUFFIXES):
+        return True
+    try:
+        with open(path, "rb") as f:
+            return b"\0" in f.read(8192)
+    except OSError:
+        return True
+
+
+def test_files(root, run):
+    found = set()
+    for rel in tddlib.declared_test_files(run):
+        if os.path.isfile(os.path.join(root, rel)):
+            found.add(rel)
+    for rel in tddlib.walk_files(root):
+        if rel and tddlib.is_test_file(rel, run) and not is_build_output(os.path.join(root, rel)):
+            found.add(rel)
+    return sorted(found)
+
+
+def read_hashes(run):
+    hashes = {}
+    with open(os.path.join(run, HASH_FILE), encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if "  " in line:
+                digest, rel = line.split("  ", 1)
+                hashes[rel] = digest
+    return hashes
+
+
+def snapshot(root, run):
+    files = test_files(root, run)
+    copy_root = os.path.join(run, COPY_DIR)
+    if os.path.isdir(copy_root):
+        shutil.rmtree(copy_root)
+    lines = []
+    for rel in files:
+        src = os.path.join(root, rel)
+        dst = os.path.join(copy_root, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+        lines.append("%s  %s\n" % (sha256(src), rel))
+    with open(os.path.join(run, HASH_FILE), "w", encoding="utf-8") as f:
+        f.writelines(lines)
+    return {"files": len(files), "hash_file": tddlib.rel_to_root(os.path.join(run, HASH_FILE), root)}
+
+
+def verify(root, run):
+    """Compare with the snapshot and undo any change. Returns the lists of changed, deleted and added files."""
+    if not os.path.exists(os.path.join(run, HASH_FILE)):
+        return {"snapshot": "none", "changed": [], "deleted": [], "added": []}
+    hashes = read_hashes(run)
+    changed, deleted, added = [], [], []
+    for rel, digest in sorted(hashes.items()):
+        path = os.path.join(root, rel)
+        copy = os.path.join(run, COPY_DIR, rel)
+        if not os.path.isfile(path):
+            deleted.append(rel)
+        elif sha256(path) != digest:
+            changed.append(rel)
+        else:
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copy2(copy, path)
+    for rel in test_files(root, run):
+        if rel not in hashes:
+            added.append(rel)
+            dst = os.path.join(run, "rejected", rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.move(os.path.join(root, rel), dst)
+    n = len(changed) + len(deleted) + len(added)
+    if n:
+        tddlib.bump(run, "restored_test_files", n)
+    return {"changed": changed, "deleted": deleted, "added": added}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("cmd", choices=("snapshot", "verify"))
+    p.add_argument("--root", help="project folder (default: $CLAUDE_PROJECT_DIR or the current folder)")
+    args = p.parse_args(argv)
+    root = tddlib.project_dir(root=args.root)
+    run = tddlib.active_run(root)
+    if run is None:
+        print(json.dumps({"error": "no active tdd-pipeline run"}))
+        return 2
+    if args.cmd == "snapshot":
+        print(json.dumps(snapshot(root, run)))
+        return 0
+    out = verify(root, run)
+    print(json.dumps(out))
+    return 1 if (out["changed"] or out["deleted"] or out["added"]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

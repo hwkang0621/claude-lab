@@ -1,0 +1,11 @@
+{
+  "name": "tdd-pipeline",
+  "displayName": "TDD Pipeline",
+  "version": "0.1.0",
+  "description": "Test-first fixes for C/C++ with role-split agents: design against spec criteria, design review, tests that must fail first, tests locked during the fix by hooks, scripted test runs, code review against the spec",
+  "author": {
+    "name": "hwkang0621"
+  },
+  "license": "MIT",
+  "keywords": ["tdd", "sdd", "spec", "subagents", "hooks", "c", "cpp", "embedded-linux"]
+}
