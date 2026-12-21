@@ -1,0 +1,117 @@
+---
+name: tdd-pipeline
+description: Fix a C/C++ bug or add a small feature test-first with role-split agents - design against spec criteria, design review, tests that must fail first, tests locked during the fix, scripted test runs, code review against the spec. Use when the user asks to fix a bug or add a small feature test-first, with TDD, with the tdd-pipeline, or against spec criteria in specs/. Not for large features (more than 3 files), refactors or questions.
+allowed-tools:
+  - Read
+  - Glob
+  - Grep
+  - Agent
+  - Bash(python3 "${CLAUDE_SKILL_DIR}/../../scripts/*)
+  - Bash(python "${CLAUDE_SKILL_DIR}/../../scripts/*)
+  - Bash(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/*)
+---
+
+# Test-first pipeline
+
+You run the pipeline; the agents do the work. Each agent starts with a fresh context and gets only files, so
+the tests cannot be shaped by how the fix was thought out, and the tests cannot be changed to fit the fix.
+Scripts do what needs no judgement: they keep the run state, check that new tests fail, lock the tests, and
+run them.
+
+The scripts are in `${CLAUDE_SKILL_DIR}/../../scripts/`; commands below give the full path. Use `python3`
+(on Windows without it: `python` or `py -3`). Run every command from the project root. The document
+formats are in `handoff.md` beside this file; you do not need to read it to run the pipeline.
+
+## Rules for you
+
+- Pass agents the run folder and one sentence of instruction, exactly as written below. Do not add your own
+  reading of the bug, the code or the tests (except in subagent mode, see the end).
+- Do not read source files or test files. Read the run state with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" status`, which prints
+  only the front matter of each hand-off document.
+- Call agents by their full name: `tdd-pipeline:designer`, `tdd-pipeline:design-reviewer`,
+  `tdd-pipeline:test-writer`, `tdd-pipeline:implementer`, `tdd-pipeline:code-reviewer`,
+  `tdd-pipeline:test-checker`.
+- Set the phase before each step (`python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" phase <name>`); the hooks use it.
+- Stop at the first limit you reach with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish --blocked "<reason>"`, and tell the user
+  the reason. Do not work around a limit yourself.
+
+## 1. Start
+
+```
+python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" start --goal - [--build "<cmd>"] [--test "<cmd>"] <<'EOF'
+<the user's request, word for word>
+EOF
+```
+
+Pass `--build` and `--test` only when the user gave the commands. Keep `run_dir` and `mode` from the JSON
+it prints. The mode comes from `.tdd/mode` in the project (default `locked`); when the user names one, pass
+`--mode <name>`: `locked` (default), `lean`, `single`, `subagent`. Follow the section for the mode.
+
+## 2. locked (default) and lean
+
+lean skips the two review steps (2b and 2h); everything else is the same.
+
+a. **Design.** Phase `design`. Agent `tdd-pipeline:designer`: "Run folder: <run_dir>. Write the design."
+   Then `state.py status`: if `01-design.md` has `status: blocked`, finish blocked with its reason.
+
+b. **Design review (locked).** Phase `design-review`. Agent `tdd-pipeline:design-reviewer`: "Run folder:
+   <run_dir>. Review the design." Read the verdict in `02-design-review.md` with `state.py status`.
+   - `approve`: go on.
+   - `revise` or `unknown`: Agent `tdd-pipeline:designer`: "Run folder: <run_dir>. Revise the design for
+     02-design-review.md." Then review again. After 2 revisions without approve, finish blocked.
+
+c. **Spec trace.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/spec_trace.py"`. It writes `spec-trace.md` (tests to rewrite, criteria without
+   tests). If it reports `reused` IDs, send the designer back once: "Run folder: <run_dir>. Criterion IDs
+   were reused; see spec-trace.md." and run the trace again.
+
+d. **Tests.** Phase `tests`. Agent `tdd-pipeline:test-writer`: "Run folder: <run_dir>. Write the tests."
+
+e. **Red.** Phase `red`. `python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_tests.py" red`.
+   - `red: yes`: go on.
+   - `no` (the new tests already pass) or `build-error` or `timeout`: Agent `tdd-pipeline:test-writer` once
+     more: "Run folder: <run_dir>. The red check says red: <value>; fix the tests." Check red again. Still not
+     `yes`: finish blocked.
+
+f. **Lock.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/snapshot_tests.py" snapshot`. From here the tests cannot change.
+
+g. **Implement.** Phase `implement`. Agent `tdd-pipeline:implementer`: "Run folder: <run_dir>. Implement the
+   design." When it stops, a hook runs the tests and sends it back with the failures, up to 3 rounds. Then
+   `state.py status`: if `05-test-result.md` is missing, run `python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_tests.py" green` yourself. Not
+   `status: pass`: finish blocked ("tests still fail after 3 rounds").
+
+h. **Code review (locked).** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" diff`, phase `review`. Agent `tdd-pipeline:code-reviewer`:
+   "Run folder: <run_dir>. Review the change." Verdict in `06-code-review.md`:
+   - `ready`: go on.
+   - `unknown` (no front matter): ask once more, "Run folder: <run_dir>. End your review with the front
+     matter block." Still `unknown`: go on and say so in the report.
+   - `fix` or `rework`: phase `fix`. Agent `tdd-pipeline:implementer`: "Run folder: <run_dir>. Fix what
+     06-code-review.md lists." The hook runs the tests again when it stops; read `05-test-result.md` with
+     `state.py status`. Not `status: pass`: finish blocked. There is no second review.
+
+i. **Finish.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish`.
+
+## 3. single (one context, configuration 2)
+
+No agents. You do each step yourself, in order, and the scripts and hooks still apply:
+
+1. Phase `design`: read the code, update the spec criteria (format in `handoff.md`), write `01-design.md`.
+2. `spec_trace.py`; phase `tests`: write the tests with `/* spec: ID */` comments and `03-tests.md`.
+3. Phase `red`: `run_tests.py red`. Not `yes`: fix the tests once, then finish blocked.
+4. `snapshot_tests.py snapshot`; phase `implement`: change the source only. A hook refuses test edits.
+5. `run_tests.py green`; on fail, read `05-test-result.md` and fix the source; at most 3 rounds.
+6. `state.py finish`.
+
+## 4. subagent (common subagent setup, configuration 3)
+
+This mode reproduces a common subagent setup for measurement: no test lock, no test script, and you may
+brief each agent in your own words as you usually would. Steps: designer, design-reviewer (as in 2a and 2b),
+then phase `tests` and Agent `tdd-pipeline:implementer` asked to write the tests, then phase `red` and Agent
+`tdd-pipeline:test-checker` ("Run folder: <run_dir>. Run the new tests; they should fail."), then phase
+`implement` and the implementer again to implement, then the test-checker; repeat implement and check up to
+3 rounds. Then `state.py diff`, phase `review`, the code-reviewer as in 2h, and `state.py finish`.
+
+## 5. Report
+
+`state.py finish` prints one line that starts with `TDD RESULT`. Reply with that line exactly as printed, then
+two or three sentences: what was wrong, which files changed (`changed_files` in `04-impl.md`), and anything the code review
+left open. If the run was blocked, say at which step and why, and what the user can decide.
