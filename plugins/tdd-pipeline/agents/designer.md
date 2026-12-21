@@ -39,6 +39,9 @@ Change: ...
 Do not change: ...
 ```
 
+`build_command` and `test_command` are run by a script exactly as written, so they must be shell commands
+(`make -C tests check`), not a description of what to do. Leave one empty if you cannot name the command.
+
 List every criterion the fix touches, and `kept` ones whose tests must still pass. A fix that needs more than
 3 files is out of scope: set `status: blocked` and say why.
 

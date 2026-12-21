@@ -14,6 +14,8 @@ import fnmatch
 import json
 import os
 import re
+import shlex
+import shutil
 
 TDD_DIR = ".tdd"
 MODES = ("single", "subagent", "locked", "lean")
@@ -23,6 +25,32 @@ DEFAULT_TEST_PATTERNS = ("tests/**", "test_*.c", "*_test.c", "*_test.cc")
 SKIP_DIRS = {".git", TDD_DIR, "node_modules", "__pycache__"}
 INACTIVE_PHASES = ("done", "blocked")
 GREEN_ROUND_LIMIT = 3
+
+
+# Words a shell runs itself, so they are never "not found" on PATH.
+SHELL_WORDS = {"cd", ".", "source", "export", "env", "set", "unset", "test", "[", "true", "false", ":", "exit",
+               "if", "for", "while", "until", "case", "!", "exec", "eval", "command", "time", "echo", "printf"}
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def command_problem(cmd):
+    """Why CMD cannot be a shell command, or None. Catches a description written where a command belongs.
+
+    Only the first word is checked: it must be a shell word, a path (it may not exist yet), or a program on
+    PATH. Leading VAR=value assignments are skipped. An empty command is not a problem here."""
+    if not isinstance(cmd, str) or not cmd.strip():
+        return None
+    try:
+        words = shlex.split(cmd, comments=True)
+    except ValueError as e:
+        return "cannot be read as a shell command (%s)" % e
+    words = [w for w in words if not ASSIGNMENT.match(w)]
+    if not words:
+        return None
+    first = words[0]
+    if first in SHELL_WORDS or "/" in first or first[0] in "({$" or shutil.which(first):
+        return None
+    return "%r is not a program on PATH" % first
 
 
 # ---------------------------------------------------------------- front matter

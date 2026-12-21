@@ -52,7 +52,9 @@ it prints. The mode comes from `.tdd/mode` in the project (default `locked`); wh
 lean skips the two review steps (2b and 2h); everything else is the same.
 
 a. **Design.** Phase `design`. Agent `tdd-pipeline:designer`: "Run folder: <run_dir>. Write the design."
-   Then `state.py status`: if `01-design.md` has `status: blocked`, finish blocked with its reason.
+   Then `state.py status`: if `01-design.md` has `status: blocked`, finish blocked with its reason. If
+   `problems` lists a command that is not a shell command, send the designer back once: "Run folder:
+   <run_dir>. <the problem>." Check `state.py status` again; still listed: finish blocked with it.
 
 b. **Design review (locked).** Phase `design-review`. Agent `tdd-pipeline:design-reviewer`: "Run folder:
    <run_dir>. Review the design." Read the verdict in `02-design-review.md` with `state.py status`.
@@ -68,6 +70,8 @@ d. **Tests.** Phase `tests`. Agent `tdd-pipeline:test-writer`: "Run folder: <run
 
 e. **Red.** Phase `red`. `python3 "${CLAUDE_SKILL_DIR}/../../scripts/run_tests.py" red`.
    - `red: yes`: go on.
+   - An `error` instead of `red`: it names the document and key. Send its author (designer for
+     `01-design.md`, test-writer for `03-tests.md`) back once with the error, then check red again.
    - `no` (the new tests already pass) or `build-error` or `timeout`: Agent `tdd-pipeline:test-writer` once
      more: "Run folder: <run_dir>. The red check says red: <value>; fix the tests." Check red again. Still not
      `yes`: finish blocked.
