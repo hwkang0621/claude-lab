@@ -1,0 +1,6 @@
+schema_version: "1.0"
+name: mtu-trailing-chars
+# The prompt and graders are in prompt.md and graders/. scaffold.sh builds the work folder (a small C library
+# with a spec and tests, committed to git); it runs only with --scaffold (evals/.scaffold opts in).
+context:
+  scaffold_script: scaffold.sh
