@@ -192,6 +192,18 @@ jobs:
             grep '^CHANGED ' "$OUT/changes.txt" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Also in the log, so a run can be read without downloading the artifact.
+          echo "::group::change.diff (first 400 lines)"
+          head -n 400 "$OUT/change.diff"
+          echo "::endgroup::"
+          if [ -d "$OUT/tdd" ]; then
+            echo "::group::hand-off documents (first 40 lines each)"
+            find "$OUT/tdd" -type f -name '0*.md' | sort | while IFS= read -r f; do
+              echo "=== ${f#"$OUT/tdd/"}"
+              head -n 40 "$f"
+            done
+            echo "::endgroup::"
+          fi
       - name: Hidden test
         id: hidden
         if: always() && steps.claude.outcome != 'skipped'
