@@ -20,6 +20,8 @@ policy line you propose with the other before you show it.
 
 ## 1. Parse
 
+Run the parser on every log, even a single pasted line, instead of reading denials by eye:
+
 ```
 python3 "${CLAUDE_SKILL_DIR}/scripts/avc_parse.py" /path/to/audit.log     # or "-" with the lines on stdin
 ```
