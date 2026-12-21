@@ -140,6 +140,19 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq bubblewrap socat
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+            # Claude Code's seccomp helper makes a user namespace inside bubblewrap's. Ubuntu's AppArmor profile
+            # for bwrap drops capabilities in the sandbox, and every Bash call then fails with "nested userns is
+            # capability-restricted" (seen on ubuntu-26.04). Unload that profile on this throwaway runner.
+            sudo aa-status 2>/dev/null | grep -i -E 'bwrap|userns' || true
+            for prof in /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/bwrap; do
+              if [ -e "$prof" ]; then sudo apparmor_parser -R "$prof" || true; fi
+            done
+            if bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true; then
+              echo "nested user namespace in bwrap: ok"
+            else
+              echo "::warning::nested user namespaces still fail inside bwrap; shell tools in evals will fail"
+            fi
           fi
       - name: Run evals
         if: steps.pick.outputs.plugins != ''
