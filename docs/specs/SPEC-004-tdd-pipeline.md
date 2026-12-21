@@ -204,14 +204,14 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 |---|---|---|
 | 0 | 이 spec 확정 | 결정 필요에 답, PR 병합 |
 | 1 | 확인 실험: 작은 시험 plugin으로 hook 입력의 agent 구분, plugin agent의 hooks·`model:`와 `--model`의 관계, subagent 비용이 `costUsd`에 들어가는지, `--keep-temp` 작업 폴더 위치, scaffold에서 네트워크로 받기 | 확인한 내용을 이 spec에 적음(수동 실행 1회, 1달러 안팎). 2026-12-21 끝남: 실행 3회, 약 0.18달러 |
-| 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드, `spec_trace.py` 포함), 스크립트 단위 테스트, 직접 쓴 짧은 eval 케이스 1개, ADR 0003 예외 ADR | CI 통과, 켠 쪽 점수 0.75 이상 |
-| 3 | 공개 프로젝트 케이스 2개, 숨은 테스트 실행 스크립트와 workflow 단계 | 각 숨은 테스트가 부모 커밋에서 실패, 수정 커밋에서 통과(Claude 없이 확인) |
+| 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드, `spec_trace.py` 포함), 스크립트 단위 테스트, Claude 없는 전체 흐름 테스트, ADR 0003 예외 ADR | CI 통과(eval 케이스는 3단계로 옮김, 아래 "2단계 구현에서 정한 것") |
+| 3 | `claude -p`로 파이프라인을 돌리는 수동 workflow, 직접 쓴 케이스 1개(`mtu_project.sh`)와 공개 프로젝트 케이스 2개, 숨은 테스트 실행 스크립트 | 직접 쓴 케이스에서 결과 줄이 `status=pass red=yes`, 각 숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과(Claude 없이 확인) |
 | 4 | 시범 측정: 1차(1, 3, 4번), 결과를 본 뒤 2차(2, 5번) | 측정 기록 표 |
 | 5 | 결정 | 새 ADR 채택 |
 
 ## 평가
 - **Claude 없이:** 스크립트 단위 테스트(해시 비교와 되돌리기, 실패 출력 자르기, hook의 막기 판정, 앞머리 읽기, spec diff에서 바뀐 ID와 그 ID가 붙은 테스트 찾기). 케이스 검증(숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과)도 Claude 없이 CI에서 해요.
-- **Claude로:** 1단계 확인 1회, 2단계 PR의 eval(켠 쪽만, 직접 쓴 짧은 케이스), 4단계 시범.
+- **Claude로:** 1단계 확인 1회, 3단계 workflow의 첫 실행(직접 쓴 케이스), 4단계 시범.
 
 ## 1단계 확인 결과(2026-12-21)
 시험 plugin `stage1-probe`(agent 하나, hook 넷, 케이스 하나)를 실험 브랜치 `exp/spec-004-stage1-probe`에 두고 plugin-evals를 수동으로 세 번 돌렸어요. 실행 50817265660, 50817594294, 50818244477이고, 각각 0.06달러, 합계 약 0.18달러예요(먼저 돌린 50816467485는 케이스 형식 오류로 Claude를 부르기 전에 멈춰 비용이 없었어요). 모델은 `--model claude-sonnet-5-5`, CLI는 2.1.353이에요. 실험 브랜치는 병합하지 않아요.
@@ -244,12 +244,11 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - **테스트 되돌리기:** `git checkout` 대신, 잠글 때 테스트 파일을 `.tdd/<run-id>/snapshot/`에 복사해 두고 거기서 되돌려요. 새로 쓴 테스트는 아직 커밋되지 않아서 git으로는 잠그기 전 상태로 되돌릴 수 없기 때문이에요. 구현 중에 새로 생긴 테스트 파일은 `rejected/`로 옮겨요. 빌드한 목적 파일과 바이너리는 테스트 파일로 보지 않아요.
 - **hook이 막는 범위:** 구현 단계의 테스트 파일에 더해, `designer`는 spec 폴더와 `01-design.md`만 쓸 수 있고, 각 agent는 `.tdd/` 아래에서 자기 문서만 쓸 수 있어요. Bash는 리다이렉트, `sed -i`, `tee`, `rm`, `mv`, `cp`, `git checkout` 같은 눈에 보이는 쓰기만 막고, 나머지는 라운드마다 해시 비교가 잡아요. `subagent` 모드(3번)에서는 hook이 아무것도 막지 않아요.
 - **새 함수의 링크 오류:** 설계가 새로 만들 함수는 `01-design.md`의 `new_functions`에 적어요. red 확인에서 이 함수들이 없어서 나는 오류만 red로 쳐요.
-- **결과 줄:** `state.py finish`가 `TDD RESULT status=<pass|fail|blocked> red=<yes|no|build-error|timeout> rounds=<n> blocked_test_edits=<n> restored_test_files=<n> review=<verdict> mode=<mode>` 한 줄을 내요. eval grader가 이 줄을 읽고, 4단계 측정에서도 "처음 쓴 테스트의 red"와 "구현 중 테스트 변경"을 여기서 세요.
-- **eval 케이스와 workflow:** 직접 쓴 케이스 `mtu-trailing-chars` 하나예요(작은 C 파서가 숫자 뒤 글자를 무시하는 버그, spec 기준 4개, 기존 테스트, Makefile). 작업 폴더를 scaffold로 만들어서, 3단계에 넣으려던 `evals/.scaffold` 옵트인을 이 단계로 당겼어요. 파이프라인 비용 상한 6달러(정한 것 4)는 `evals/.max-cost-usd`(1~6)로 plugin마다 정해요. CLI 도움말에 따르면 `--max-cost-usd`는 실행 하나가 아니라 plugin eval 한 번 전체의 상한이라, 정한 것 4의 "실행당"은 "plugin eval 한 번당"으로 적용해요.
-- **eval의 셸 쓰기:** `claude plugin eval`의 샌드박스는 Bash에서 작업 폴더를 읽기 전용으로 붙여요. 파이프라인은 Bash로 빌드하고 `.tdd/`를 써야 해서, `evals/.allow-tools`에 `Edit(//tmp/**)`를 더해 작업 폴더(`/tmp/claude-eval-*/home/cwd`) 쓰기를 허용해요(샌드박스의 쓰기 경로는 `Edit(...)` 허용 규칙에서 와요. `Edit(/**)`는 eval을 실행한 폴더를 가리켜서 듣지 않았어요). ubuntu-26.04 러너에서는 bwrap 안에서 중첩 user namespace가 막혀 모든 Bash가 실패해서, `evals.yml`이 bwrap용 AppArmor 프로필을 내려요.
-- **케이스 실행 횟수:** PR eval에서 이 케이스는 1회만 돌려요. 파이프라인 한 번이 10~20분 걸릴 수 있어서 ADR 0004의 2회로는 job 제한 30분을 넘을 수 있어요.
-- **agent 순서 grader:** `tool_order`의 형식을 확인하지 못해서, agent마다 불렸는지(`tool_used: Agent`)를 따로 봐요. 순서는 결과 줄과 `.tdd/`의 문서로 확인해요.
-- **Claude 없는 확인:** 스크립트 단위 테스트에 더해, eval 케이스의 작업 폴더에서 agent 역할을 손으로 흉내 내 spec 변경부터 결과 줄까지 도는 테스트(`tests/test_end_to_end.py`)를 CI에서 돌려요.
+- **결과 줄:** `state.py finish`가 `TDD RESULT status=<pass|fail|blocked> red=<yes|no|build-error|timeout> rounds=<n> blocked_test_edits=<n> restored_test_files=<n> review=<verdict> mode=<mode>` 한 줄을 내요. 3단계 workflow가 이 줄을 읽고, 4단계 측정에서도 "처음 쓴 테스트의 red"와 "구현 중 테스트 변경"을 여기서 세요.
+- **eval은 3단계로(2026-12-21 사용자 결정):** 직접 쓴 케이스 `mtu-trailing-chars`로 PR eval을 돌려 봤지만, `claude plugin eval`의 샌드박스가 Bash에 작업 폴더(`/tmp/claude-eval-*/home/cwd`)를 읽기 전용으로 붙여서 `state.py start`가 `.tdd/`를 만들지 못했어요(`EROFS`). 빌드도 같은 이유로 할 수 없어요. `evals/.allow-tools`에 `Edit(/**)`, `Edit(//tmp/**)`를 더해도 바뀌지 않았어요. 실패한 실행 4번에 약 0.3달러가 들었어요. 사용자가 "1번, 3단계에서 확인"을 골라서, 이 단계에서는 eval 케이스를 넣지 않고 파이프라인의 실제 실행과 "켠 쪽 점수 0.75"는 3단계의 `claude -p` workflow에서 확인해요. 그 workflow가 작업 폴더를 쓸 수 있는 러너에서 파이프라인을 직접 돌려요. 케이스 작업 폴더는 `tests/fixtures/mtu_project.sh`로 남겨 뒀어요.
+- **러너의 Bash 문제:** ubuntu-26.04 러너에서는 bwrap 안에서 중첩 user namespace가 막혀 eval의 모든 Bash가 `nested userns is capability-restricted`로 실패했어요. Bash를 쓰는 다른 plugin의 eval에도 해당해서, `evals.yml`이 bwrap용 AppArmor 프로필을 내리고 중첩 namespace가 되는지 로그에 남겨요.
+- **비용 상한:** CLI 도움말에 따르면 `--max-cost-usd`는 실행 하나가 아니라 eval 한 번 전체의 상한이에요. 정한 것 4의 파이프라인 상한 6달러는 3단계 workflow에서 적용해요.
+- **Claude 없는 확인:** 스크립트 단위 테스트에 더해, 작은 C 프로젝트(`tests/fixtures/mtu_project.sh`)에서 agent 역할을 손으로 흉내 내 빌드까지 하며 spec 변경부터 결과 줄까지 도는 테스트(`tests/test_end_to_end.py`)를 CI에서 돌려요.
 - **모델:** 정한 것 3대로 agent 파일은 모두 `model: sonnet`이고, 3번 구성용 `test-checker`만 `haiku`예요.
 - **Windows:** hook은 bash로 `py.sh`를 부르므로 Git Bash가 있어야 해요. 아직 Windows에서 돌려 보지 않았어요.
 
