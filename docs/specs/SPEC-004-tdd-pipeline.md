@@ -1,6 +1,6 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 확정 (PR #32 병합으로 승인), 1단계 확인 끝, 2단계 구현
+- 상태: 확정 (PR #32 병합으로 승인), 1·2단계 끝, 3단계 진행
 - 날짜: 2026-12-21
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
@@ -251,6 +251,24 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - **Claude 없는 확인:** 스크립트 단위 테스트에 더해, 작은 C 프로젝트(`tests/fixtures/mtu_project.sh`)에서 agent 역할을 손으로 흉내 내 빌드까지 하며 spec 변경부터 결과 줄까지 도는 테스트(`tests/test_end_to_end.py`)를 CI에서 돌려요.
 - **모델:** 정한 것 3대로 agent 파일은 모두 `model: sonnet`이고, 3번 구성용 `test-checker`만 `haiku`예요.
 - **Windows:** hook은 bash로 `py.sh`를 부르므로 Git Bash가 있어야 해요. 아직 Windows에서 돌려 보지 않았어요.
+
+## 3단계 실행 환경에서 정한 것(2026-12-21)
+사용자가 "3단계 시작"을 골랐어요. 본문과 다르게 하거나 본문에 없던 것을 여기 적어요.
+
+- **workflow:** `.github/workflows/tdd-pipeline-run.yml`에 job이 둘 있어요.
+  - `verify-cases`는 Claude 없이 돌아요. 케이스나 실행 스크립트를 바꾼 PR에서, 케이스마다 숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과하는지 봐요.
+  - `run`은 `claude -p`로 케이스 하나를 한 구성으로 한 번 돌려요. Actions 탭에서 손으로 케이스, 구성(`locked`, `subagent`, `plain`, `single`, `lean`), 비용 상한을 골라 시작하거나, PR에 `tdd-run` 라벨을 붙이면 `mtu-trailing-chars`를 `locked`로 한 번 돌려요. 다른 Claude workflow처럼 저장소 소유자만 시작할 수 있어요.
+- **케이스 위치:** `plugins/tdd-pipeline/cases/<케이스>/`에 둬요. 본문은 `evals/`라고 했지만, 거기 두면 `evals.yml`이 `claude plugin eval`로 집어 가고 읽기 전용 작업 폴더에서 다시 실패해요. 케이스 폴더에는 `case.json`(어디서 받을지, 숨은 테스트를 빌드하고 돌리는 명령), `prompt.md`, `hidden/`, `workdir-add/`(spec과 옛 테스트), 직접 쓴 케이스의 `fix.patch`가 있어요. 직접 쓴 케이스 `mtu-trailing-chars`는 2단계의 `tests/fixtures/mtu_project.sh`로 작업 폴더를 만들어요.
+- **작업 폴더:** `.github/scripts/tdd_case.py prepare`가 러너의 임시 폴더에 만들어요. 공개 프로젝트는 부모 커밋 하나만 받아 정답을 볼 수 없고, `workdir-add/`의 파일을 더한 뒤 커밋해 둬서 리뷰어가 읽는 diff에는 agent가 바꾼 것만 남아요. 작업 폴더는 eval과 달리 쓸 수 있어서 빌드와 `.tdd/` 쓰기가 돼요.
+- **과제 문장:** 모든 구성에 `prompt.md`의 같은 문장을 써요. plugin을 켠 구성은 그 앞에 `/tdd-pipeline:tdd-pipeline`을 붙여 skill을 이름으로 불러요. 모델이 skill을 고르는지가 아니라 파이프라인 자체를 재려는 것이에요. 1번(`plain`)은 plugin 없이 문장만 줘요. 구성은 작업 폴더의 `.tdd/mode`로 골라요.
+- **권한과 비밀값:** 실행이 끝나면 버리는 러너라 `--dangerously-skip-permissions`로 돌려요. 테스트 보호 hook이 이 모드에서도 막는지는 첫 실행의 `blocked_test_edits`와 막힌 도구 호출 수로 확인해요. checkout은 GitHub 자격 증명을 남기지 않고, 토큰은 `claude -p` 단계에만 주고, 숨은 테스트 단계는 토큰 없이 돌아요.
+- **비용과 시간:** `--max-budget-usd`로 plugin을 켠 구성은 6달러, `plain`은 3달러가 기본이에요(정한 것 4). 모델은 `claude-sonnet-5-5`, `claude -p`는 55분까지예요.
+- **결과:** `tdd_case.py report`가 stream-json 출력의 마지막 result에서 TDD RESULT 줄, 비용, 턴, 시간, 모델별 토큰(`modelUsage`), 막힌 도구 호출 수를 읽고, 부른 agent를 차례로 적어 step summary에 써요. 본문은 모델별 토큰 읽기를 SPEC-003 요약 스크립트에 더한다고 했지만, 이 실행은 eval 결과가 아니라 `claude -p` 출력이라 여기에 넣었어요. stream, `.tdd/` 복사본, 바뀐 내용 diff는 artifact로 30일 남겨요.
+- **바뀐 파일:** agent가 쓴 작업 폴더에서는 git을 돌리지 않아요. 같은 케이스를 새로 준비한 폴더와 파일을 하나씩 비교하고, 그 폴더의 `.gitignore`가 무시하는 빌드 결과는 빼요. 4단계의 "실제 수정과 같은 곳"도 이 목록으로 봐요.
+- **숨은 테스트:** 작업 폴더를 `.git`, `.tdd` 없이 새 폴더로 복사하고, `.hidden/`에 숨은 테스트를 넣어 `case.json`의 명령으로 빌드하고 돌려요. libnl은 다른 위치에서 만든 설정이 남지 않게 `make distclean` 뒤 다시 설정하고 빌드해요.
+- **판정:** `run` job의 마지막 단계는 plugin을 켠 구성에서 결과 줄이 `status=pass red=yes`이고 숨은 테스트가 통과해야 성공이에요. `plain`은 숨은 테스트만 봐요.
+- **mtu 케이스의 숨은 테스트:** 숫자 뒤에 붙은 문자(`1500abc`, `0x5dc`, `15 00`, `1500 `, `68k`)를 거절하고 지금 되는 값은 그대로 받는지 봐요. `+1500`이나 ` 1500`처럼 `strtol`이 받아들이는 앞쪽 형식은 spec이 정하지 않아서 넣지 않았어요.
+- **Claude 없이 확인(2026-12-21):** 네 케이스 모두 숨은 테스트가 부모에서 실패하고(mtu 4개, json 2개, parse 5개, bond 3개) 수정에서 통과했어요. libnl은 준비부터 두 번 빌드까지 약 1분이에요.
 
 ## 고른 케이스(2026-12-21)
 1단계와 같이 libnl, iproute2에서 후보 8개를 찾아 보여 드렸고, 사용자가 추천 조합을 골랐어요("추천 조합으로"). dnsmasq는 저장소(thekelleys.org.uk)를 이 작업 환경에서 열 수 없어서 후보에 넣지 못했어요. Actions 러너에서는 받을 수 있어서, 케이스를 늘릴 때 다시 봐요.
