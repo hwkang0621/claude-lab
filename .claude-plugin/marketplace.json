@@ -34,13 +34,6 @@
       "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
-      "name": "dev-docs",
-      "source": "./plugins/dev-docs",
-      "description": "Local developer docs search (man pages, kernel docs, libnl, GLib/GIO) as an MCP server with BM25 keyword search",
-      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/dev-docs",
-      "repository": "https://github.com/hwkang0621/claude-lab"
-    },
-    {
       "name": "tdd-pipeline",
       "source": "./plugins/tdd-pipeline",
       "description": "Test-first C/C++ fixes with spec criteria, tests locked by hooks during the fix and scripted test runs; one context by default, role-split agents as an option",
