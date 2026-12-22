@@ -122,6 +122,16 @@ class GreenTest(RunTestsBase):
         self.assertEqual(res["status"], "fail")
         self.assertEqual(res["regressions"], ["test_old_case"])
 
+    def test_description_instead_of_command_is_an_error_not_a_failed_round(self):
+        self.design(test_command="build lib/ then compile a small C test")
+        self.tests_doc(new_test_command="echo new ok")
+        rc, out = self.call("green")
+        self.assertEqual(rc, 2)
+        self.assertIn("not a shell command", out["error"])
+        self.assertIn("01-design.md test_command", out["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.run, "05-test-result.md")))
+        self.assertNotIn("green_rounds", tddlib.load_counters(self.run))
+
     def test_tampered_tests_are_restored_and_fail_the_round(self):
         self.design(test_command="true")
         self.tests_doc(new_test_command="true")

@@ -23,7 +23,7 @@ import tddlib  # noqa: E402
 
 PHASES = ("design", "design-review", "tests", "red", "implement", "green", "review", "fix", "done", "blocked")
 DOCS = ("00-task.md", "01-design.md", "02-design-review.md", "spec-trace.md", "03-tests.md", "04-impl.md",
-        "05-test-result.md", "05-test-check.md", "06-code-review.md")
+        "05-test-result.md", "05-test-check.md", "05-test-check-red.md", "06-code-review.md")
 
 
 def fail(msg, code=2):
@@ -120,8 +120,24 @@ def cmd_status(args, root):
         if os.path.exists(path):
             docs[name] = tddlib.read_doc(path)
     print(json.dumps({"run_dir": tddlib.rel_to_root(run, root), "phase": tddlib.read_phase(run),
-                      "mode": tddlib.run_mode(run), "counters": tddlib.load_counters(run), "docs": docs},
+                      "mode": tddlib.run_mode(run), "counters": tddlib.load_counters(run), "docs": docs,
+                      "problems": command_problems(docs)},
                      ensure_ascii=False))
+
+
+COMMAND_KEYS = (("01-design.md", "build_command"), ("01-design.md", "test_command"),
+                ("03-tests.md", "new_test_command"))
+
+
+def command_problems(docs):
+    """Commands in the hand-off documents that a shell could not run as written."""
+    out = []
+    for name, key in COMMAND_KEYS:
+        value = docs.get(name, {}).get(key)
+        why = tddlib.command_problem(value) if isinstance(value, str) else None
+        if why:
+            out.append("%s %s is not a shell command: %s" % (name, key, why))
+    return out
 
 
 def git_out(root, *args):

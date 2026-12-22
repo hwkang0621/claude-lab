@@ -47,6 +47,19 @@ MISSING_FUNC = (
 FIRST_PROBLEM = re.compile(r"(error|FAIL|not ok|Assertion|Abort|Segmentation|timed out)", re.I)
 
 
+def command_error(run):
+    """An error message when a command in the hand-off documents is a description, not a command."""
+    for name, key in (("01-design.md", "build_command"), ("00-task.md", "build_command"),
+                      ("01-design.md", "test_command"), ("00-task.md", "test_command"),
+                      ("03-tests.md", "new_test_command")):
+        value = tddlib.read_doc(os.path.join(run, name)).get(key)
+        why = tddlib.command_problem(value) if isinstance(value, str) else None
+        if why:
+            return ("%s %s is not a shell command: %s. Write the command that runs as written, "
+                    "or leave it empty." % (name, key, why))
+    return None
+
+
 def commands(run):
     task = tddlib.read_doc(os.path.join(run, "00-task.md"))
     design = tddlib.read_doc(os.path.join(run, "01-design.md"))
@@ -148,6 +161,9 @@ def ensure_tests_doc(run):
 
 
 def red(root, run, timeout):
+    bad = command_error(run)
+    if bad:
+        return 2, {"error": bad}
     build, new, _suite, funcs = commands(run)
     if not new:
         return 2, {"error": "no test command: set new_test_command in 03-tests.md or test_command in 01-design.md"}
@@ -174,6 +190,9 @@ def red(root, run, timeout):
 
 
 def green(root, run, timeout):
+    bad = command_error(run)
+    if bad:
+        return 2, {"error": bad}
     build, new, suite, _funcs = commands(run)
     if not new:
         return 2, {"error": "no test command: set new_test_command in 03-tests.md or test_command in 01-design.md"}

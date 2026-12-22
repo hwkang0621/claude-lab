@@ -152,5 +152,22 @@ class RunStateTest(unittest.TestCase):
             self.assertTrue(tddlib.green_hook_enabled("lean"))
 
 
+class CommandProblemTest(unittest.TestCase):
+    def test_runnable_commands_pass(self):
+        for cmd in ("make test", "make -C tests test", "./configure && make -j4 SUBDIRS=lib",
+                    "CC=gcc make check", "cd tests && make", "tests/json_writer/run.sh", "", "  "):
+            self.assertIsNone(tddlib.command_problem(cmd), cmd)
+
+    def test_description_is_a_problem(self):
+        p = tddlib.command_problem("build lib/ then compile a small C test linked against lib/libutil.a")
+        self.assertIn("build", p)
+
+    def test_unknown_program_after_assignments(self):
+        self.assertIn("no-such-tool-xyz", tddlib.command_problem("CC=gcc no-such-tool-xyz --run"))
+
+    def test_unbalanced_quotes(self):
+        self.assertIsNotNone(tddlib.command_problem("make 'test"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

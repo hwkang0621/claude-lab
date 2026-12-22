@@ -6,7 +6,8 @@
                                  move new test files out to .tdd/<run>/rejected/; exit 1 if anything changed
 
 Test files are those listed in 03-tests.md (test_files) plus every file that matches the run's test
-patterns (00-task.md test_patterns, default tests/**, test_*.c, *_test.c, *_test.cc).
+patterns (00-task.md test_patterns, default tests/**, test_*.c, *_test.c, *_test.cc), leaving out build
+outputs: known object and libtool names, binaries, and files git ignores.
 The copies under .tdd/<run>/snapshot/ are what gets restored, so tests that are not committed yet are safe too.
 """
 import argparse
@@ -14,6 +15,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,12 +33,17 @@ def sha256(path):
     return h.hexdigest()
 
 
-BUILD_SUFFIXES = (".o", ".obj", ".a", ".so", ".d", ".gcda", ".gcno", ".log", ".trs", ".pyc", ".exe")
+BUILD_SUFFIXES = (".o", ".obj", ".a", ".so", ".d", ".gcda", ".gcno", ".log", ".trs", ".pyc", ".exe",
+                  # automake dependency files and libtool objects and archives are text, so check the name.
+                  ".Po", ".Plo", ".Tpo", ".lo", ".la")
+BUILD_DIRS = (".deps", ".libs")
 
 
 def is_build_output(path):
     """Objects, logs and binaries built from the tests are not tests; rebuilding them must not count as a change."""
     if path.endswith(BUILD_SUFFIXES):
+        return True
+    if any(part in BUILD_DIRS for part in path.replace(os.sep, "/").split("/")):
         return True
     try:
         with open(path, "rb") as f:
@@ -45,15 +52,32 @@ def is_build_output(path):
         return True
 
 
+def git_ignored(root, rels):
+    """The paths among RELS that git ignores in ROOT; empty when ROOT is not a git work tree or git is missing.
+
+    Build outputs such as libtool wrapper scripts are text and live next to the tests, but projects list them
+    in .gitignore. Tracked files are never reported, so a committed test always stays a test."""
+    if not rels:
+        return set()
+    try:
+        r = subprocess.run(["git", "check-ignore", "--stdin", "-z"], cwd=root, input="\0".join(rels) + "\0",
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if r.returncode not in (0, 1):
+        return set()
+    return set(p for p in r.stdout.split("\0") if p)
+
+
 def test_files(root, run):
-    found = set()
+    declared = set()
     for rel in tddlib.declared_test_files(run):
         if os.path.isfile(os.path.join(root, rel)):
-            found.add(rel)
-    for rel in tddlib.walk_files(root):
-        if rel and tddlib.is_test_file(rel, run) and not is_build_output(os.path.join(root, rel)):
-            found.add(rel)
-    return sorted(found)
+            declared.add(rel)
+    matched = [rel for rel in tddlib.walk_files(root)
+               if rel and rel not in declared and tddlib.is_test_file(rel, run)
+               and not is_build_output(os.path.join(root, rel))]
+    return sorted(declared | (set(matched) - git_ignored(root, matched)))
 
 
 def read_hashes(run):

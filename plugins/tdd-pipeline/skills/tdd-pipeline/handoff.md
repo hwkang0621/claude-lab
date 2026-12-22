@@ -14,6 +14,7 @@ hand-off documents refer to them by ID.
 | `04-impl.md` | implementer | `changed_files`, `round` | why each change | 40 lines |
 | `05-test-result.md` | `run_tests.py green` (the SubagentStop hook in locked and lean) | `status` (pass/fail), `round`, `failed`, `regressions`, `restored_tests`, `logs` | first failure, at most 40 lines | 60 lines |
 | `05-test-check.md` | test-checker (subagent mode), saved by the hook | `status`, `failed` | failing output | 60 lines |
+| `05-test-check-red.md` | the hook, from the first test-checker run in the red phase (subagent mode); also writes `red` into `03-tests.md` | `status`, `failed` | failing output | 60 lines |
 | `06-code-review.md` | code-reviewer, saved by the hook | `verdict` (ready/fix/rework) | `file:line — problem — how to fix` | 60 lines |
 
 Other files in the run folder: `phase` (current step), `counters.json` (rounds, blocked and restored test

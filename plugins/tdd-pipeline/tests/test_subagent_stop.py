@@ -42,6 +42,27 @@ class SubagentStopTest(unittest.TestCase):
         self.assertEqual(tddlib.read_doc(os.path.join(self.run, "02-design-review.md"))["verdict"], "approve")
         self.assertTrue(read(self.run, "02-design-review.md").startswith("---\nverdict: approve"))
 
+    def test_first_check_in_red_phase_records_red(self):
+        tddlib.write_phase(self.run, "red")
+        self.hook(stop("tdd-pipeline:test-checker", "---\nstatus: fail\nfailed: [t1]\n---\nt1 failed"))
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "03-tests.md"))["red"], "yes")
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "05-test-check-red.md"))["status"], "fail")
+        # Later checks in the implement phase overwrite 05-test-check.md but not the red record.
+        tddlib.write_phase(self.run, "implement")
+        self.hook(stop("tdd-pipeline:test-checker", "---\nstatus: pass\n---\n"))
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "03-tests.md"))["red"], "yes")
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "05-test-check-red.md"))["status"], "fail")
+
+    def test_passing_red_check_records_red_no(self):
+        tddlib.write_phase(self.run, "red")
+        self.hook(stop("tdd-pipeline:test-checker", "---\nstatus: pass\n---\n"))
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "03-tests.md"))["red"], "no")
+
+    def test_red_check_without_front_matter_records_unknown(self):
+        tddlib.write_phase(self.run, "red")
+        self.hook(stop("tdd-pipeline:test-checker", "I ran the tests."))
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "03-tests.md"))["red"], "unknown")
+
     def test_code_review_and_test_check_are_saved(self):
         self.hook(stop("tdd-pipeline:code-reviewer", "---\nverdict: fix\n---\n- src/a.c:3 — off by one — use <="))
         self.assertEqual(tddlib.read_doc(os.path.join(self.run, "06-code-review.md"))["verdict"], "fix")
