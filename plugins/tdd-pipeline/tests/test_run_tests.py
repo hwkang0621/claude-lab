@@ -48,6 +48,13 @@ class RedTest(RunTestsBase):
         self.assertEqual(tddlib.read_doc(os.path.join(self.run, "03-tests.md"))["red"], "yes")
         self.assertEqual(read(self.run, "03-tests.md").split("---\n", 2)[2], "what the tests check\n")
 
+    def test_red_after_the_review_is_kept_apart(self):
+        tddlib.write_doc(os.path.join(self.run, "06-code-review.md"), {"verdict": "fix"})
+        self.tests_doc(new_test_command="true", red="yes")
+        run_script("run_tests.py", ["red"], root=self.root)
+        doc = tddlib.read_doc(os.path.join(self.run, "03-tests.md"))
+        self.assertEqual((doc["red"], doc["red_after_review"]), ("yes", "no"))
+
     def test_passing_new_test_is_not_red(self):
         self.tests_doc(new_test_command="echo all good")
         rc, out = self.call("red")

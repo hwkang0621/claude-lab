@@ -87,6 +87,15 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.guard(write_call("tests/test_a.c")).returncode, 2)
         self.assertEqual(self.guard(write_call("src/a.c")).returncode, 0)
 
+    def test_reviewed_mode_locks_like_single_and_reopens_after_the_review(self):
+        run = make_run(self.root, mode="reviewed", phase="implement")
+        self.assertEqual(self.guard(write_call("tests/test_a.c")).returncode, 2)
+        tddlib.write_phase(run, "tests")  # the final review asked for a test
+        self.assertEqual(self.guard(write_call("tests/test_a.c")).returncode, 0)
+        tddlib.write_phase(run, "fix")
+        self.assertEqual(self.guard(write_call("tests/test_a.c")).returncode, 2)
+        self.assertEqual(self.guard(write_call("src/a.c")).returncode, 0)
+
     def test_subagent_mode_has_no_guard(self):
         make_run(self.root, mode="subagent", phase="implement")
         self.assertEqual(self.guard(write_call("tests/test_a.c", IMPL)).returncode, 0)
