@@ -233,6 +233,10 @@ jobs:
             if python3 -I .github/scripts/tdd_case.py rebuild "$CASE_DIR" "$patch" "$RUNNER_TEMP/before"; then
               python3 -I .github/scripts/tdd_case.py hidden "$CASE_DIR" "$RUNNER_TEMP/before" | tee "$OUT/hidden-before-review.log"
               status=$(sed -n 's/^HIDDEN status=//p' "$OUT/hidden-before-review.log" | tail -n 1)
+              echo "::group::what changed after the review (first 300 lines)"
+              python3 -I .github/scripts/tdd_case.py changes "$RUNNER_TEMP/before" "$WORK" --diff "$OUT/after-review.diff"
+              head -n 300 "$OUT/after-review.diff"
+              echo "::endgroup::"
             fi
           fi
           after=$(sed -n 's/^HIDDEN status=//p' "$OUT/hidden.log" | tail -n 1)
