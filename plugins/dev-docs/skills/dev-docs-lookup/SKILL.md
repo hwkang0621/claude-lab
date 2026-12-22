@@ -27,7 +27,8 @@ names, return values and ownership rules come from the source, not from memory.
    `libnl`, `gir`). Raise `k` (max 20) when the first five miss.
 3. `get_doc` on the best hit to read the original text. Long sections are cut at `max_chars` (default 4000):
    ask for more, or follow `next` / `prev` to the neighbouring chunk (the next man page section, heading
-   or function).
+   or function). A long section comes in parts, `#DESCRIPTION`, `#DESCRIPTION~2`, ...: search with the option
+   or setting name to land on the right part.
 4. Answer from what you read. Quote the signature or the sentence that settles the question and name the
    `doc_id` it came from. If the docs and your memory disagree, say so and go with the docs.
 5. A hit with `kind: "source"` is a function that has no doc comment: the chunk is its signature and the

@@ -2,12 +2,13 @@
 
 Each line: {"id": "...", "query": "...", "kind": "identifier|natural", "lang": "en|ko",
             "relevant": ["man:rtnetlink.7#DESCRIPTION", ...], "source": "man" (optional)}
-A query counts as found at rank r if any relevant doc id is at rank r.
+A query counts as found at rank r if any relevant doc id, or a part of it (#DESCRIPTION~2), is at rank r.
 """
 from __future__ import annotations
 
 import json
 
+from .bm25 import section_id
 from .service import Service
 
 
@@ -37,7 +38,8 @@ def evaluate(service: Service, queries: list[dict]) -> dict:
         absent = [d for d in relevant if index.get(d) is None]
         missing_ids += absent
         hits = index.search(q["query"], 10, q.get("source"))
-        rank = next((i for i, h in enumerate(hits, 1) if h["doc_id"] in relevant), None)
+        rank = next((i for i, h in enumerate(hits, 1)
+                     if h["doc_id"] in relevant or section_id(h["doc_id"]) in relevant), None)
         row = {"id": q.get("id", q["query"]), "query": q["query"], "kind": q.get("kind", "?"),
                "lang": q.get("lang", "en"), "rank": rank, "top": [h["doc_id"] for h in hits[:3]],
                "relevant_missing_from_index": absent}

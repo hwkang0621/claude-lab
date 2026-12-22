@@ -73,8 +73,12 @@ the signature and the first 60 lines of the body. These hits have `kind: "source
 for example in its header. Static functions are left out. Add `undocumented = false` to a source to index
 comments only. In libnl 3.9.0 this adds about 1,250 functions such as `rtnl_route_add`.
 
-Since 0.1.3 the index format changed: after updating the plugin, run `index` again. Until then the tools
-answer `no_index` with the command to run.
+Long man page sections and kernel doc headings (over 3,000 characters, e.g. DESCRIPTION in `prctl(2)`) are
+indexed in parts: `man:prctl.2#DESCRIPTION`, `#DESCRIPTION~2`, `#DESCRIPTION~3`, ... A part keeps an option
+together with its description where it fits, and `next` / `prev` lead to the neighbouring part.
+
+The index format changed in 0.1.3 and 0.1.4: after updating the plugin, run `index` again. Until then the
+tools answer `no_index` with the command to run.
 
 ### libnl at the version you use
 
@@ -111,6 +115,10 @@ re-index, because doc ids include it.
 - Retrieval quality: `dev-docs eval evals/retrieval/queries.jsonl` against your real index (recall@5, MRR@10
   by query kind; ids in the file assume Debian/Ubuntu paths), or
   `evals/retrieval/fixture-queries.jsonl` against the test fixtures.
+- Compared with grep: `compare/questions.json` has 12 questions with answers from public documents,
+  `compare/corpus.sh DIR` fetches and indexes those documents, and
+  `python3 -I .github/scripts/docs_compare.py check DIR` (repository root) checks both without Claude. Real runs
+  start by hand from the `dev-docs-compare` workflow (SPEC-003).
 - Claude evals: `evals/` cases start the real server on the fixture index. `claude plugin eval` gives each
   run its own HOME and doesn't pass your environment to the server, so evaluate a copy whose `.mcp.json`
   points at the index (CI does the same):

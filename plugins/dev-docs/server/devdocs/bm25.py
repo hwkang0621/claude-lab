@@ -44,12 +44,18 @@ def query_names(query: str) -> set[str]:
     return {m.group().lower() for m in _WORD.finditer(query) if len(m.group()) >= 3}
 
 
+_PART_SUFFIX = re.compile(r"~\d+$")  # part of a long section: #DESCRIPTION~2
 _DUP_SUFFIX = re.compile(r"-\d+$")
+
+
+def section_id(doc_id: str) -> str:
+    """The id of the whole section a part belongs to."""
+    return _PART_SUFFIX.sub("", doc_id)
 
 
 def names_of(doc_id: str, path: str) -> set[str]:
     """What a chunk is named: its anchor (function, type, macro) and, for man pages, the page name."""
-    anchor = _DUP_SUFFIX.sub("", doc_id.rsplit("#", 1)[-1]).lower()
+    anchor = _DUP_SUFFIX.sub("", section_id(doc_id).rsplit("#", 1)[-1]).lower()
     names = {anchor}
     base = path.rsplit("/", 1)[-1]
     if "." in base and base.rsplit(".", 1)[1][:1] in "123456789":  # man page file name: waitpid.2

@@ -6,6 +6,7 @@ Every reader yields Chunk objects in file order; the indexer links neighbours
 Readers:
 - man:  roff man pages (plain or .gz), one chunk per .SH section
 - rst:  reStructuredText (kernel Documentation), one chunk per heading
+        Both split a text over PART_CHARS into parts: #DESCRIPTION, #DESCRIPTION~2, #DESCRIPTION~3, ...
 - gir:  GObject Introspection XML, one chunk per function or type
 - cdoc: C sources/headers, one chunk per /** doc comment */ before a function or macro (libnl),
         plus one chunk per non-static function definition in a .c file that has no doc comment
@@ -18,7 +19,7 @@ import gzip
 import os
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable, Iterator
 
 from .config import Source
@@ -87,6 +88,82 @@ def _squeeze(text: str) -> str:
     out = "\n".join(lines)
     out = re.sub(r"\n{3,}", "\n\n", out)
     return out.strip()
+
+
+# --------------------------------------------------------------------------- long texts
+
+PART_CHARS = 3000  # below get_doc's default max_chars, so one call reads a part whole
+_TAG_LINE_MAX = 100
+
+
+def _starts_item(para: str) -> bool:
+    """A list item: a short first line (option, sysctl name) with its description below it."""
+    first, newline, _ = para.partition("\n")
+    return bool(newline) and not para[0].isspace() and len(first) <= _TAG_LINE_MAX
+
+
+def _cut_lines(para: str, limit: int) -> list[str]:
+    """One paragraph over the limit: cut at line ends, or anywhere when a line itself is too long."""
+    out: list[str] = []
+    while len(para) > limit:
+        cut = para.rfind("\n", 1, limit + 1)
+        if cut > 0:
+            out.append(para[:cut])
+            para = para[cut + 1:]
+        else:
+            out.append(para[:limit])
+            para = para[limit:]
+    out.append(para)
+    return out
+
+
+def split_text(text: str, limit: int = PART_CHARS) -> list[str]:
+    """Split at blank lines into parts of at most `limit` characters.
+
+    A part ends before the last list item that would not fit whole, so an option keeps its
+    description, unless that would leave the part less than a third full.
+    """
+    if len(text) <= limit:
+        return [text]
+    parts: list[str] = []
+    cur: list[str] = []
+
+    def size(paras: list[str]) -> int:
+        return sum(len(p) for p in paras) + 2 * max(0, len(paras) - 1)
+
+    for para in text.split("\n\n"):
+        if len(para) > limit:
+            if cur:
+                parts.append("\n\n".join(cur))
+            *whole, last = _cut_lines(para, limit)
+            parts += whole
+            cur = [last]
+            continue
+        if cur and size(cur) + 2 + len(para) > limit:
+            cut = len(cur)
+            if not _starts_item(para):
+                for i in range(len(cur) - 1, 0, -1):
+                    if size(cur[:i]) < limit // 3:
+                        break
+                    if _starts_item(cur[i]):
+                        # Only when the item then fits together with this paragraph.
+                        if size(cur[i:]) + 2 + len(para) <= limit:
+                            cut = i
+                        break
+            parts.append("\n\n".join(cur[:cut]))
+            cur = cur[cut:]
+        cur.append(para)
+    if cur:
+        parts.append("\n\n".join(cur))
+    return parts
+
+
+def split_long(chunks: Iterable[Chunk]) -> Iterator[Chunk]:
+    """The first part keeps the chunk's id; the following ones add ~2, ~3, ..."""
+    for chunk in chunks:
+        for n, part in enumerate(split_text(chunk.text), 1):
+            yield chunk if part == chunk.text else replace(
+                chunk, text=part, doc_id=chunk.doc_id if n == 1 else f"{chunk.doc_id}~{n}")
 
 
 # --------------------------------------------------------------------------- man
@@ -681,4 +758,6 @@ READERS = {"man": read_man, "rst": read_rst, "gir": read_gir, "cdoc": read_cdoc}
 
 
 def read_source(src: Source) -> Iterable[Chunk]:
-    return READERS[src.type](src)
+    chunks = READERS[src.type](src)
+    # gir and cdoc chunks are one function or type each and stay whole.
+    return split_long(chunks) if src.type in ("man", "rst") else chunks
