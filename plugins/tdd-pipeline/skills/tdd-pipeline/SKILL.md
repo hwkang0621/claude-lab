@@ -44,10 +44,10 @@ EOF
 ```
 
 Pass `--build` and `--test` only when the user gave the commands. Keep `run_dir` and `mode` from the JSON
-it prints. The mode comes from `.tdd/mode` in the project (default `locked`); when the user names one, pass
-`--mode <name>`: `locked` (default), `lean`, `single`, `subagent`. Follow the section for the mode.
+it prints. The mode comes from `.tdd/mode` in the project (default `single`); when the user names one, pass
+`--mode <name>`: `single` (default), `locked`, `lean`, `subagent`. Follow the section for the mode.
 
-## 2. locked (default) and lean
+## 2. locked and lean (role-split agents)
 
 lean skips the two review steps (2b and 2h); everything else is the same.
 
@@ -94,7 +94,7 @@ h. **Code review (locked).** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.p
 
 i. **Finish.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish`.
 
-## 3. single (one context, configuration 2)
+## 3. single (default: one context, configuration 2)
 
 No agents. You do each step yourself, in order, and the scripts and hooks still apply:
 

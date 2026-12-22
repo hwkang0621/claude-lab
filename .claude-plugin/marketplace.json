@@ -43,7 +43,7 @@
     {
       "name": "tdd-pipeline",
       "source": "./plugins/tdd-pipeline",
-      "description": "Test-first C/C++ fixes with role-split agents, spec criteria, tests locked by hooks during the fix and scripted test runs",
+      "description": "Test-first C/C++ fixes with spec criteria, tests locked by hooks during the fix and scripted test runs; one context by default, role-split agents as an option",
       "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/tdd-pipeline",
       "repository": "https://github.com/hwkang0621/claude-lab"
     }

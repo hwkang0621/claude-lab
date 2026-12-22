@@ -10,25 +10,41 @@ files, with the parts that need no judgement done by hooks and scripts. Design a
 
 Ask for a fix test-first ("fix this with the tdd-pipeline", "TDD로 고쳐 줘"), or run `/tdd-pipeline:tdd-pipeline`.
 
-## Flow (default mode `locked`)
+## Flow (default mode `single`)
 
-1. `designer` finds the cause, updates the criteria in `specs/<feature>.md` and writes `01-design.md`.
-2. `design-reviewer` (read-only) approves or asks for a revision, at most twice.
-3. `spec_trace.py` lists tests tied to changed criteria and criteria without tests.
-4. `test-writer` writes tests marked `/* spec: ID */`; `run_tests.py red` checks they fail on the current code.
-5. `snapshot_tests.py` locks the tests. `implementer` changes the source; a PreToolUse hook refuses test edits,
-   and a SubagentStop hook runs the tests and sends failures back, up to 3 rounds. Test files changed anyway
-   are put back from the snapshot and the round fails.
-6. `code-reviewer` (read-only) checks the diff against the spec; one fix round at most.
-7. The run ends with a `TDD RESULT ...` line.
+One session does each step in order; the scripts and hooks keep it honest.
+
+1. Find the cause, update the criteria in `specs/<feature>.md` and write `01-design.md`.
+2. `spec_trace.py` lists tests tied to changed criteria and criteria without tests.
+3. Write tests marked `/* spec: ID */`; `run_tests.py red` checks they fail on the current code.
+4. `snapshot_tests.py` locks the tests. Change the source; a PreToolUse hook refuses test edits, and test files
+   changed anyway are put back from the snapshot and the round fails.
+5. `run_tests.py green` builds and runs the new tests and the suite, up to 3 rounds.
+6. The run ends with a `TDD RESULT ...` line.
 
 Hand-offs are files in `.tdd/<run-id>/` (added to `.git/info/exclude`); formats are in
 `skills/tdd-pipeline/handoff.md`. The hooks do nothing unless a run is active, so the plugin does not change
 other work.
 
-Other modes, for the SPEC-004 comparison: `lean` (no reviewers), `single` (one context, same scripts and lock),
-`subagent` (agents only, no lock, a Haiku `test-checker` instead of the script). Set one with
-`echo lean > .tdd/mode` in the project.
+## Why single is the default
+
+SPEC-004 measured four setups on real fix commits from iproute2 and libnl (24 runs, Sonnet). Every setup fixed
+every case. One context with the test lock left the same red-checked tests and spec criteria as the role-split
+pipelines for about half the cost, so the lock, not the split, is what pays
+([ADR 0012](../../docs/adr/0012-tdd-pipeline-measurement-results.md)). For a small bug with a clear symptom,
+plain Claude without this plugin is cheaper still; use the plugin when you want the test and the spec left
+behind.
+
+## Other modes
+
+- `locked`: role-split agents (designer, design-reviewer, test-writer, implementer, code-reviewer), each in a
+  fresh context, with the same lock and scripts. A SubagentStop hook runs the tests when the implementer stops
+  and sends failures back.
+- `lean`: `locked` without the two reviewers.
+- `subagent`: the common subagent setup kept for measurement: agents only, no lock, a Haiku `test-checker`
+  instead of the script.
+
+Set one with `echo locked > .tdd/mode` in the project, or name it in the request.
 
 ## Requirements
 

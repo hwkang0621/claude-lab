@@ -19,7 +19,7 @@ import shutil
 
 TDD_DIR = ".tdd"
 MODES = ("single", "subagent", "locked", "lean")
-DEFAULT_MODE = "locked"
+DEFAULT_MODE = "single"  # ADR 0012: one context with the test lock did as well as role-split agents for half the cost
 PLUGIN = "tdd-pipeline"
 DEFAULT_TEST_PATTERNS = ("tests/**", "test_*.c", "*_test.c", "*_test.cc")
 SKIP_DIRS = {".git", TDD_DIR, "node_modules", "__pycache__"}
