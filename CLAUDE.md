@@ -10,6 +10,8 @@ Keep everything generic: no proprietary code, names or documents.
 - `plugins/<name>/evals/<case>/`: `claude plugin eval` cases (`prompt.md` + `graders/*.md`).
   Fixtures are inline in the prompt and generic; no proprietary code. Prefer regex/tool_used graders over llm ones.
   Extra tools a suite needs (e.g. `Bash`) go one per line in `evals/.allow-tools`; CI grants them.
+- `plugins/tdd-pipeline/cases/<case>/`: real-run cases with a hidden test, run by `tdd-pipeline-run.yml` instead of
+  `claude plugin eval` (its sandbox can't build). For public projects store only the repo URL and commit hashes, not their code.
 - `plugins/<name>/tests/test_*.py`: stdlib-only unit tests for plugin scripts; CI runs them with `python3 -I`.
 - Weekly digests and their workflow live in the private repo `hwkang0621/tech-research`, which installs
   `tech-digest` from this marketplace. Don't add `reports/` or a digest workflow here.
