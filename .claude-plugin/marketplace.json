@@ -20,20 +20,6 @@
       "repository": "https://github.com/hwkang0621/claude-lab"
     },
     {
-      "name": "selinux-tools",
-      "source": "./plugins/selinux-tools",
-      "description": "selinux-avc-explain skill: explain AVC denials and propose the smallest fix",
-      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/selinux-tools",
-      "repository": "https://github.com/hwkang0621/claude-lab"
-    },
-    {
-      "name": "yocto-tools",
-      "source": "./plugins/yocto-tools",
-      "description": "bitbake-helper skill: find why a BitBake build fails or a setting is ignored, and the smallest fix",
-      "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/yocto-tools",
-      "repository": "https://github.com/hwkang0621/claude-lab"
-    },
-    {
       "name": "tdd-pipeline",
       "source": "./plugins/tdd-pipeline",
       "description": "Test-first C/C++ fixes with spec criteria, tests locked by hooks during the fix and scripted test runs; one context by default, role-split agents as an option",
