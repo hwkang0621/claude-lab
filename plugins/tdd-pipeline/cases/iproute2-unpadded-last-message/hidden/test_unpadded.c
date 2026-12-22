@@ -86,6 +86,7 @@ static int e3(void) { msg(0, 100, 9, 8); dlen[0] += 8; rtnl_dump_filter(&rth, on
 static int e4(void) { struct { struct nlmsghdr n; char b[16]; } q = { .n = { .nlmsg_len = NLMSG_LENGTH(4) } }; msg(0, 100, 1234, 8)->nlmsg_len += 40; rtnl_talk(&rth, &q.n, NULL); return 0; }
 /* cut by the kernel (MSG_TRUNC): an error return, not an exit */
 static int u1(void) { int w = 9; msg(0, 100, 0, 8)->nlmsg_len += 40; dflags[0] = MSG_TRUNC; return rtnl_listen(&rth, on_event, &w) == -1 && seen == 0 && cur == 1; }
+static int u2(void) { int w = 9; msg(0, 100, 0, 8); msg(0, 100, 0, 8); dlen[0] -= 16; dflags[0] = MSG_TRUNC; msg(1, 100, 0, 8); return rtnl_listen(&rth, on_event, &w) == -1 && seen == 1 && cur == 1; }
 
 static int fails;
 static void check(const char *name, int (*fn)(void), int want_exit1)
@@ -117,6 +118,7 @@ int main(void)
 	check("dump, trailing junk still fatal", e3, 1);
 	check("talk, length past the datagram still fatal", e4, 1);
 	check("listen, cut datagram returns an error", u1, 0);
+	check("listen, datagram cut inside the last header returns an error", u2, 0);
 	printf("failures: %d\n", fails);
 	return fails != 0;
 }
