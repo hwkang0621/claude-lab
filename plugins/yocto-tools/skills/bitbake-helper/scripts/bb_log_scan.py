@@ -19,7 +19,8 @@ import re
 import sys
 
 MAX_EVIDENCE = 3
-MAX_FIRST_ERRORS = 5
+MAX_FIRST_ERRORS = 5     # tool errors that belong to no failed task
+MAX_TASK_ERRORS = 3      # first tool errors kept per failed task, and as many of the last ones
 MAX_LINE = 240
 
 # BitBake's own failure lines.
@@ -27,9 +28,23 @@ TASK_ERR_RE = re.compile(r"^(?:ERROR|WARNING): (?P<pf>[^\s:]+) do_(?P<task>\w+):
 TASK_FAILED_RE = re.compile(
     r"^ERROR: Task \((?P<path>[^)]*?\.bb(?:append)?):do_(?P<task>\w+)\) failed with exit code '(?P<code>[^']*)'"
 )
-SUMMARY_ITEM_RE = re.compile(r"^\s+(?:(?:mc:[^:]+:)?virtual:[^:]+:)?(?P<path>/\S+\.bb):do_(?P<task>\w+)\s*$")
+SUMMARY_ITEM_RE = re.compile(r"^\s+(?P<path>(?:(?:mc:[^:]+:)?virtual:[^:]+:)?/\S+\.bb):do_(?P<task>\w+)\s*$")
 LOGFILE_RE = re.compile(r"Logfile of failure stored in: (?P<log>\S+)")
 PF_RE = re.compile(r"^(?P<pn>.+)-(?P<pv>[^-]+)-(?P<pr>r\d+(?:\.\d+)*)$")
+# BitBake prints a failed task's log under its ERROR lines, each line prefixed with "| ".
+LOG_LINE_RE = re.compile(r"^\| ?")
+SECTION_END_RE = re.compile(r"^(?:NOTE: recipe \S+: task do_\w+: Failed|ERROR: Task \()")
+# What BitBake prints while nothing is wrong. Recipe names and "_setscene" in it are not symptoms.
+PROGRESS_RE = re.compile(
+    r"^(?:\| ?)?(?:NOTE: (?:Running (?:setscene |noexec )?task |recipe \S+: task \S+ (?:Started|Succeeded)|"
+    r"Reconnecting to bitbake server|Starting bitbake server|Direct dependencies are |Installed into sysroot|"
+    r"Skipping as already exists)|DEBUG: )")
+# cargo and ninja echo whole command lines, with words like "error" in feature and file names.
+COMMAND_ECHO_RE = re.compile(r"^(?:\| ?)?\s*(?:[\d:.]+ +)?(?:Running `|\[\d+/\d+\] )")
+# make passing a failure up through its levels: where it failed, not why.
+MAKE_CASCADE_RE = re.compile(r"make(?:\[\d+\])?: \*\*\* ")
+# A compiler quoting source code under its message: "  100 |   write!(f, "parsing error: {}")".
+QUOTED_SOURCE_RE = re.compile(r"^(?:\| ?)?\s*(?:[\d:.]+ +)?\d+ *[|+-] ")
 RECIPE_FILE_RE = re.compile(r"(?:^|/)(?P<pn>[^/_]+)(?:_(?P<pv>[^/]+?))?\.bb$")
 
 # Lines that mark input as BitBake-related even when nothing failed.
@@ -41,7 +56,7 @@ BITBAKE_MARKERS = re.compile(
 # Tool errors inside a task log (compiler, linker, make, scripts).
 TOOL_ERROR_RE = re.compile(
     r"(?:^|[\s:])(?:fatal )?error:|undefined reference to|cannot find -l|ld returned \d+ exit status|"
-    r"No such file or directory|\*\*\* \[.*\] Error \d+|Killed signal terminated|out of memory|"
+    r"No such file or directory|\*\*\* \[.*\] Error \d+|Killed signal terminated|\(signal: \d+|out of memory|"
     r"command not found|Permission denied|CMake Error|configure: error:|meson\.build:\d+:\d+: ERROR"
 )
 NOT_AN_ERROR_RE = re.compile(r"-Werror|-Wno-error|error\.[ch]\b|\berror_\w+|strerror")
@@ -53,7 +68,7 @@ HINTS = [
      "pseudo's file database no longer matches the files: something changed files in ${D}/${WORKDIR} "
      "outside a fakeroot task, or the workdir is stale"),
     ("pseudo-other",
-     r"\bpseudo\b.*(?:error|failed|abort|unknown|not supported|couldn't|could not)|PSEUDO_\w+",
+     r"\bpseudo\b(?!/|_).*(?:error|failed|abort|unknown|not supported|couldn't|could not)",
      "pseudo (BitBake's fakeroot) failed; check the host distro is supported by this release"),
     ("old-override-syntax",
      r"contains an operation using the old override syntax",
@@ -71,7 +86,7 @@ HINTS = [
      r"Multiple \.bb files are due to be built which each provide|Multiple providers are available for",
      "two recipes provide the same thing; choose one with PREFERRED_PROVIDER / PREFERRED_RPROVIDER"),
     ("parse-error",
-     r"ParseError|Failure expanding variable|ExpansionError|Unable to parse|SyntaxError",
+     r"\bParseError\b|Failure expanding variable|ExpansionError|Unable to parse|SyntaxError",
      "the metadata itself failed to parse or expand: fix the file and line named in the message"),
     ("fetch",
      r"Fetcher failure|Unable to fetch URL|FetchError|Unable to resolve '|Failed to fetch URL|"
@@ -87,7 +102,7 @@ HINTS = [
      r"basehash value changed|Taskhash mismatch|metadata is not deterministic",
      "a task's signature changes between parses: something non-deterministic (date, path, random) is in its variables"),
     ("setscene",
-     r"_setscene: |setscene task .* failed|Unable to unpack sstate",
+     r"^(?:ERROR|WARNING): .*_setscene\b|setscene task .* failed|Unable to unpack sstate",
      "restoring from sstate failed; usually harmless (BitBake rebuilds), but repeated failures point at a bad sstate mirror"),
     ("missing-header",
      r"fatal error: [^:]+: No such file or directory",
@@ -100,13 +115,14 @@ HINTS = [
      r"is unsafe for cross-compilation",
      "the build looked at the build host's /usr instead of the target sysroot"),
     ("oom",
-     r"Killed signal terminated program|virtual memory exhausted|out of memory|Cannot allocate memory",
+     r"Killed signal terminated program|signal: 9, SIGKILL|virtual memory exhausted|out of memory|Cannot allocate memory",
      "the host ran out of memory: lower BB_NUMBER_THREADS / PARALLEL_MAKE or add swap"),
     ("disk-full",
      r"No space left on device|disk space monitor action is \"STOPTASKS\"|disk space monitor action is \"HALT\"",
      "the build disk is full: rm_work, clean tmp/ or move TMPDIR / SSTATE_DIR / DL_DIR"),
     ("lock",
-     r"bitbake server|Unable to connect to bitbake server|lock file|is locked by another",
+     r"(?:Unable|Failed|Timeout|could not).*bitbake server|bitbake server.*(?:fail|did not|not respond|time)|"
+     r"bitbake\.(?:lock|sock)|(?:hold|waiting for|obtain|acquire).*\block\b|is locked by another",
      "another BitBake is running in this build directory, or a stale lock/server is left over"),
 ]
 HINTS = [(h, re.compile(p, re.I if h in ("oom", "disk-full", "pseudo-other") else 0), t) for h, p, t in HINTS]
@@ -141,6 +157,15 @@ def clip(line):
     return line if len(line) <= MAX_LINE else line[: MAX_LINE - 3] + "..."
 
 
+def clip_around(line, match):
+    """clip(), but a long line keeps the part that matched: a compiler command can be 10,000 characters long
+    with "(signal: 9, SIGKILL: kill)" at its end."""
+    if match.end() <= MAX_LINE - 3 or len(line) <= MAX_LINE:
+        return clip(line)
+    start = max(match.start() - 40, 80)
+    return "%s ... %s" % (line[:80], line[start:start + MAX_LINE - 85])
+
+
 def split_pf(pf):
     m = PF_RE.match(pf)
     if m:
@@ -149,8 +174,21 @@ def split_pf(pf):
 
 
 def recipe_from_path(path):
+    """PN from a recipe path; "virtual:native:/x/foo_1.0.bb" is the recipe foo-native."""
     m = RECIPE_FILE_RE.search(path)
-    return m.group("pn") if m else None
+    if not m:
+        return None
+    pn = m.group("pn")
+    if "virtual:native:" in path and not pn.endswith("-native"):
+        return pn + "-native"
+    if "virtual:nativesdk:" in path and not pn.startswith("nativesdk-"):
+        return "nativesdk-" + pn
+    return pn
+
+
+def shape(line):
+    """The error without what differs between repeats of it: line numbers, times, paths."""
+    return re.sub(r"\d+", "0", re.sub(r"\S*/", "", LOG_LINE_RE.sub("", line)))
 
 
 class Scan:
@@ -168,7 +206,8 @@ class Scan:
         key = (pn, task)
         if key not in self.tasks:
             self.tasks[key] = {"recipe": pn, "task": "do_" + task, "pf": None, "recipe_file": None,
-                               "log": None, "log_readable": None, "messages": []}
+                               "log": None, "log_readable": None, "messages": [],
+                               "errors": [], "last_errors": [], "error_count": 0}
         return self.tasks[key]
 
     def hint(self, h, where, line):
@@ -177,13 +216,40 @@ class Scan:
         if len(entry["evidence"]) < MAX_EVIDENCE:
             entry["evidence"].append({"at": where, "line": clip(line)})
 
-    def feed(self, name, lines):
+    def tool_error(self, task, where, line, match):
+        """Keep the first different errors of a task and the last ones: the cause is among the first unless
+        those were harmless probes (configure tests), and then it is next to the end."""
+        entry = {"at": where, "line": LOG_LINE_RE.sub("", clip_around(line, match)).strip()}
+        if task is None:
+            if len(self.first_errors) < MAX_FIRST_ERRORS:
+                self.first_errors.append(entry)
+            return
+        task["error_count"] += 1
+        kind = shape(line)
+        known = task.setdefault("_kinds", set())
+        if kind in known:
+            return
+        known.add(kind)
+        if MAKE_CASCADE_RE.search(line) and task["errors"]:
+            return
+        if len(task["errors"]) < MAX_TASK_ERRORS:
+            task["errors"].append(entry)
+        else:
+            task["last_errors"] = (task["last_errors"] + [entry])[-MAX_TASK_ERRORS:]
+
+    def feed(self, name, lines, owner=None):
+        """owner: the task whose own log this is, so its errors are filed under that task."""
         last_task = None
+        section = owner      # the failed task whose log lines are being printed
         for no, raw in enumerate(lines, 1):
             line = raw.rstrip("\n")
             where = "%s:%d" % (name, no)
-            if BITBAKE_MARKERS.search(line):
+            if not self.recognised and BITBAKE_MARKERS.search(line):
                 self.recognised = True
+            if FETCH_TASK_RE.search(line) and re.search(r"Running task|NOTE: |Started|Succeeded", line):
+                self.fetch_tasks_seen = True
+            if PROGRESS_RE.match(line):
+                continue
 
             m = TASK_ERR_RE.match(line)
             if m and line.startswith("ERROR"):
@@ -194,6 +260,7 @@ class Scan:
                 if msg and len(t["messages"]) < MAX_EVIDENCE and clip(msg) not in t["messages"]:
                     t["messages"].append(clip(msg))
                 last_task = t
+                section = owner or t
                 self.recognised = True
             m = TASK_FAILED_RE.match(line)
             if m:
@@ -228,9 +295,13 @@ class Scan:
                     matched.add(h)
                     self.hint(h, where, line)
 
-            if (TOOL_ERROR_RE.search(line) and not line.startswith(("ERROR: ", "WARNING: ", "NOTE: "))
-                    and not NOT_AN_ERROR_RE.search(line) and len(self.first_errors) < MAX_FIRST_ERRORS):
-                self.first_errors.append({"at": where, "line": clip(line.strip())})
+            m = TOOL_ERROR_RE.search(line)
+            if (m and not line.startswith(("ERROR: ", "WARNING: ", "NOTE: "))
+                    and not NOT_AN_ERROR_RE.search(line) and not QUOTED_SOURCE_RE.match(line)
+                    and not COMMAND_ECHO_RE.match(line)):
+                self.tool_error(section, where, line, m)
+            if owner is None and SECTION_END_RE.match(line):
+                section = None
 
             # Pasted configuration / recipe lines.
             if not line.lstrip().startswith("#"):
@@ -246,8 +317,6 @@ class Scan:
                         self.hint("externalsrc-relative", where, line)
                 if INHERIT_EXTERNALSRC_RE.search(line):
                     self.inherit_externalsrc = True
-            if FETCH_TASK_RE.search(line) and re.search(r"Running task|NOTE: |Started|Succeeded", line):
-                self.fetch_tasks_seen = True
 
     def finish(self):
         if self.externalsrc_lines:
@@ -293,7 +362,7 @@ def scan(inputs, follow=True):
             t["log_readable"] = True
             seen.add(log)
             s.logs_followed.append(log)
-            s.feed(name, lines)
+            s.feed(name, lines, owner=t)
     s.finish()
     return s
 
@@ -306,7 +375,7 @@ def result(s):
     order = [h for h, _, _ in HINTS] + [h for h in HINT_TEXT if h not in {x for x, _, _ in HINTS}]
     hints.sort(key=lambda e: order.index(e["hint"]) if e["hint"] in order else len(order))
     return {
-        "failed_tasks": list(s.tasks.values()),
+        "failed_tasks": [{k: v for k, v in t.items() if not k.startswith("_")} for t in s.tasks.values()],
         "first_errors": s.first_errors,
         "hints": hints,
         "externalsrc": s.externalsrc_lines,
@@ -328,6 +397,12 @@ def render(res):
             out.append("    log: %s (%s)" % (t["log"], state))
         for msg in t["messages"]:
             out.append("    says: %s" % msg)
+        for title, key in (("first tool errors (usually the cause)", "errors"), ("last tool errors", "last_errors")):
+            if t[key]:
+                out.append("    %s:" % title)
+                out.extend("      %s: %s" % (e["at"], e["line"]) for e in t[key])
+        if t["error_count"] > len(t["errors"]) + len(t["last_errors"]):
+            out.append("    (%d error lines in all; repeats and the middle are left out)" % t["error_count"])
     if res["first_errors"]:
         out.append("First tool errors (the first one is usually the cause):")
         for e in res["first_errors"]:

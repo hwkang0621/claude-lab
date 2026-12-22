@@ -60,6 +60,33 @@ IMAGE_INSTALL_append = " netcfgd"
 
 CONF_NEW_NO_INHERIT = 'EXTERNALSRC:pn-netcfgd = "src/netcfgd"\n'
 
+TWO_FAILURES = """\
+ERROR: libexample-native-1.0-r0 do_compile: ExecutionError('/w/run.do_compile.1', 1, None, None)
+ERROR: Logfile of failure stored in: /w/libexample-native/1.0-r0/temp/log.do_compile.1
+Log data follows:
+""" + "".join("| ../src/bind.hpp:%d:33: error: 'std::int64_t' has not been declared\n" % n for n in range(100, 112)) + """\
+|   100 |     void fail(const char *m) { printf("bind error: %s", m); }
+NOTE: recipe libexample-native-1.0-r0: task do_compile: Failed
+ERROR: Task (virtual:native:/layers/meta-example/recipes-example/libexample/libexample_1.0.bb:do_compile) failed with exit code '1'
+ERROR: webviewer-2.0-r0 do_compile: ExecutionError('/w/run.do_compile.2', 2, None, None)
+ERROR: Logfile of failure stored in: /w/webviewer/2.0-r0/temp/log.do_compile.2
+Log data follows:
+|  1:20.37 30 |     write!(f, "Integer parsing error: {}", e)
+|  1:40.00      Running `rustc --crate-name demo --cfg feature="log error: no" --out-dir x`
+|  1:58.05   process didn't exit successfully: `rustc """ + "--cfg feature=x " * 500 + """` (signal: 9, SIGKILL: kill)
+|  1:59.07 error: build failed
+|  1:59.08 make[1]: *** [rules.mk:413: default] Error 2
+NOTE: recipe webviewer-2.0-r0: task do_compile: Failed
+"""
+
+PROGRESS = """\
+NOTE: Reconnecting to bitbake server...
+NOTE: Running setscene task 43 of 889 (virtual:native:/layers/meta/recipes-devtools/pseudo/pseudo_git.bb:do_recipe_qa_setscene)
+NOTE: recipe libevent-2.1.13-r0: task do_populate_sysroot_setscene: Started
+NOTE: recipe pseudo-native-1.9-r0: task do_compile: Succeeded
+| NOTE: Skipping as already exists in sysroot: ['pseudo', 'libgpg-error']
+"""
+
 FETCH_RAN = f"NOTE: Running task 1203 of 2861 ({RECIPE}:do_fetch)\n"
 
 DANGLING = """\
@@ -110,11 +137,39 @@ class ScanTest(unittest.TestCase):
             t = res["failed_tasks"][0]
             self.assertEqual(t["task"], "do_compile")
             self.assertTrue(t["log_readable"])
-            first = res["first_errors"][0]["line"]
+            first = t["errors"][0]["line"]
             self.assertIn("netlink/netlink.h", first)
             self.assertIn("missing-header", hint_ids(res))
             # -Werror on the compiler command line is not an error.
-            self.assertFalse(any("-Werror" in e["line"] for e in res["first_errors"]))
+            self.assertFalse(any("-Werror" in e["line"] for e in t["errors"] + t["last_errors"]))
+
+    def test_errors_are_kept_per_failed_task(self):
+        res = run(TWO_FAILURES)
+        self.assertEqual([t["recipe"] for t in res["failed_tasks"]], ["libexample-native", "webviewer"])
+        lib, web = res["failed_tasks"]
+        self.assertEqual(lib["error_count"], 12)
+        self.assertIn("'std::int64_t' has not been declared", lib["errors"][0]["line"])
+        self.assertEqual(len(lib["errors"]), 1)  # the repeats differ only in line numbers
+        self.assertEqual(len(web["errors"]), 2)
+        self.assertIn("signal: 9, SIGKILL", web["errors"][0]["line"])
+        self.assertLess(len(web["errors"][0]["line"]), 250)
+        self.assertIn("error: build failed", web["errors"][1]["line"])
+        self.assertEqual(web["last_errors"], [])
+        self.assertIn("oom", hint_ids(res))
+        self.assertEqual(res["first_errors"], [])
+
+    def test_last_errors_after_harmless_probes(self):
+        probes = "".join("| conftest%s.c:1:10: fatal error: %s.h: No such file or directory\n" % (c, c * 3)
+                         for c in "abcdefgh")
+        res = run("ERROR: netcfgd-1.0-r0 do_configure: configure failed\nLog data follows:\n" + probes
+                  + "| configure: error: libnl-3 is required\n"
+                  + "NOTE: recipe netcfgd-1.0-r0: task do_configure: Failed\n")
+        t = res["failed_tasks"][0]
+        self.assertEqual(t["last_errors"][-1]["line"], "configure: error: libnl-3 is required")
+
+    def test_progress_lines_are_not_hints(self):
+        res = run(PROGRESS)
+        self.assertEqual(hint_ids(res), [])
 
     def test_no_follow(self):
         with tempfile.TemporaryDirectory() as d:

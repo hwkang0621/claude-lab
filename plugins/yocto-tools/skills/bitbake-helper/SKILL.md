@@ -32,8 +32,9 @@ smallest change that fixes it.
 
 Run the scanner on whatever the user gave, even when it is only a few lines and the cause looks obvious. It checks
 things that are easy to miss by eye: old override syntax in every pasted conf/recipe line, whether EXTERNALSRC is
-inherited and actually applied, the real failing task among many `ERROR:` lines, and the first tool error in the
-task log (which it opens when the log is on this machine). Base the answer on its output:
+inherited and actually applied, every failed task among many `ERROR:` lines, and for each one its
+own first and last tool errors (it opens the task log when that is on this machine). It prints a few KB even for a
+log of 100,000 lines, with line numbers to read around. Base the answer on its output:
 
 ```
 python3 "${CLAUDE_SKILL_DIR}/scripts/bb_log_scan.py" build.log
