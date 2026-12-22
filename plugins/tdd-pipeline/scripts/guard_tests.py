@@ -6,7 +6,7 @@ mode is not subagent (configuration 3 runs without hooks). Then, for Write, Edit
 and for the file writes it can see in a Bash command (redirections, sed -i, tee, rm, mv, cp, git checkout ...):
 
 - test files are locked for the implementer agent, and for the main session in the implement, green and fix
-  phases (single mode implements in the main session);
+  phases (single and reviewed mode implement in the main session);
 - the designer writes only under the spec folder and its 01-design.md, and no test files;
 - under .tdd/, an agent writes only its own hand-off document (01-design.md, 03-tests.md, 04-impl.md).
 
@@ -155,7 +155,7 @@ def main():
         return 0
     role = tddlib.role_of(data.get("agent_type"))
     if role != "main" and role not in ("designer", "design-reviewer", "test-writer", "implementer",
-                                       "code-reviewer", "test-checker"):
+                                       "code-reviewer", "final-reviewer", "test-checker"):
         return 0  # another plugin's or a built-in agent
     phase = tddlib.read_phase(run)
     spec_dir = str(tddlib.read_doc(os.path.join(run, "00-task.md")).get("spec_dir") or "specs")

@@ -4,7 +4,8 @@
     state.py start --goal TEXT|- [--mode M] [--build CMD] [--test CMD] [--spec-dir DIR]
     state.py phase NAME
     state.py status            front matter of every hand-off document, as JSON (no bodies)
-    state.py diff              write .tdd/<run>/diff.patch for the code reviewer
+    state.py diff              write .tdd/<run>/diff.patch for the reviewer; after the review, write
+                               diff-after-review.patch instead, so the reviewed state stays on record
     state.py finish [--blocked REASON]
 
 Paths are relative to the project folder ($CLAUDE_PROJECT_DIR, else the current folder).
@@ -162,9 +163,11 @@ def cmd_diff(args, root):
             patch += git_out(root, "diff", "--no-color", "--no-index", "--", "/dev/null", rel)
     except (RuntimeError, OSError) as e:
         fail(str(e))
-    with open(os.path.join(run, "diff.patch"), "w", encoding="utf-8") as f:
+    reviewed = os.path.exists(os.path.join(run, "06-code-review.md"))
+    path = os.path.join(run, "diff-after-review.patch" if reviewed else "diff.patch")
+    with open(path, "w", encoding="utf-8") as f:
         f.write(patch)
-    print(json.dumps({"diff": tddlib.rel_to_root(os.path.join(run, "diff.patch"), root),
+    print(json.dumps({"diff": tddlib.rel_to_root(path, root),
                       "lines": patch.count("\n"), "new_files": len(others)}))
 
 

@@ -1,6 +1,6 @@
 ---
 name: tdd-pipeline
-description: Fix a C/C++ bug or add a small feature test-first with role-split agents - design against spec criteria, design review, tests that must fail first, tests locked during the fix, scripted test runs, code review against the spec. Use when the user asks to fix a bug or add a small feature test-first, with TDD, with the tdd-pipeline, or against spec criteria in specs/. Not for large features (more than 3 files), refactors or questions.
+description: Fix a C/C++ bug or add a small feature test-first with role-split agents - design against spec criteria, design review, tests that must fail first, tests locked during the fix, scripted test runs, code review against the spec. Use when the user asks to fix a bug or add a small feature test-first, with TDD, with the tdd-pipeline, or against spec criteria in specs/. Not for large features, refactors or questions.
 allowed-tools:
   - Read
   - Glob
@@ -26,11 +26,11 @@ formats are in `handoff.md` beside this file; you do not need to read it to run 
 
 - Pass agents the run folder and one sentence of instruction, exactly as written below. Do not add your own
   reading of the bug, the code or the tests (except in subagent mode, see the end).
-- Do not read source files or test files. Read the run state with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" status`, which prints
+- Do not read source files or test files (except in single and reviewed mode, where you do the work). Read the run state with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" status`, which prints
   only the front matter of each hand-off document.
 - Call agents by their full name: `tdd-pipeline:designer`, `tdd-pipeline:design-reviewer`,
   `tdd-pipeline:test-writer`, `tdd-pipeline:implementer`, `tdd-pipeline:code-reviewer`,
-  `tdd-pipeline:test-checker`.
+  `tdd-pipeline:test-checker`, `tdd-pipeline:final-reviewer`.
 - Set the phase before each step (`python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" phase <name>`); the hooks use it.
 - Stop at the first limit you reach with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish --blocked "<reason>"`, and tell the user
   the reason. Do not work around a limit yourself.
@@ -45,7 +45,7 @@ EOF
 
 Pass `--build` and `--test` only when the user gave the commands. Keep `run_dir` and `mode` from the JSON
 it prints. The mode comes from `.tdd/mode` in the project (default `single`); when the user names one, pass
-`--mode <name>`: `single` (default), `locked`, `lean`, `subagent`. Follow the section for the mode.
+`--mode <name>`: `single` (default), `reviewed`, `locked`, `lean`, `subagent`. Follow the section for the mode.
 
 ## 2. locked and lean (role-split agents)
 
@@ -105,7 +105,26 @@ No agents. You do each step yourself, in order, and the scripts and hooks still 
 5. `run_tests.py green`; on fail, read `05-test-result.md` and fix the source; at most 3 rounds.
 6. `state.py finish`.
 
-## 4. subagent (common subagent setup, configuration 3)
+## 4. reviewed (single plus one independent review, configuration 6)
+
+Steps 1 to 5 of single. When `run_tests.py green` passes (not before; if it still fails after 3 rounds, finish
+blocked):
+
+6. `state.py diff`, phase `review`. Agent `tdd-pipeline:final-reviewer`: "Run folder: <run_dir>. Review the
+   change." Add nothing: the review is worth its cost only if the reviewer does not get your reasoning. Read
+   `06-code-review.md`.
+   - `ready`: go to 9.
+   - `unknown` (no front matter): ask once more, "Run folder: <run_dir>. End your review with the front matter
+     block." Still `unknown`: go to 9 and say so in the report.
+   - `fix` or `rework`: check each finding against the code. Leave out one that is wrong and say why in
+     `04-impl.md`; do 7 and 8 for the rest.
+7. If a finding needs a test (missing, too narrow or wrong): phase `tests`, write or correct it and update
+   `03-tests.md`; phase `red`, `run_tests.py red`. Here `red: no` is fine when only the test was missing. Then
+   `snapshot_tests.py snapshot` to lock the tests again.
+8. Phase `fix`: change the source only, then `run_tests.py green`; at most 2 rounds. There is no second review.
+9. `state.py finish`.
+
+## 5. subagent (common subagent setup, configuration 3)
 
 This mode reproduces a common subagent setup for measurement: no test lock, no test script, and you may
 brief each agent in your own words as you usually would. Steps: designer, design-reviewer (as in 2a and 2b),
@@ -114,7 +133,7 @@ then phase `tests` and Agent `tdd-pipeline:implementer` asked to write the tests
 `implement` and the implementer again to implement, then the test-checker; repeat implement and check up to
 3 rounds. Then `state.py diff`, phase `review`, the code-reviewer as in 2h, and `state.py finish`.
 
-## 5. Report
+## 6. Report
 
 `state.py finish` prints one line that starts with `TDD RESULT`. Reply with that line exactly as printed, then
 two or three sentences: what was wrong, which files changed (`changed_files` in `04-impl.md`), and anything the code review

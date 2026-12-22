@@ -1,7 +1,7 @@
 {
   "name": "tdd-pipeline",
   "displayName": "TDD Pipeline",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Test-first fixes for C/C++: design against spec criteria, tests that must fail first, tests locked during the fix by hooks, scripted test runs; one context by default, role-split agents with design and code review as an option",
   "author": {
     "name": "hwkang0621"

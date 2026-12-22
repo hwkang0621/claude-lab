@@ -3,7 +3,7 @@
 Run state lives in the work folder:
 
     .tdd/current            id of the active run
-    .tdd/mode               optional default mode for new runs (single, subagent, locked, lean)
+    .tdd/mode               optional default mode for new runs (single, reviewed, subagent, locked, lean)
     .tdd/<run-id>/phase     current step; hooks do nothing when it is done or blocked
     .tdd/<run-id>/NN-*.md   hand-off documents with a YAML front matter (see skills/tdd-pipeline/handoff.md)
 
@@ -18,7 +18,7 @@ import shlex
 import shutil
 
 TDD_DIR = ".tdd"
-MODES = ("single", "subagent", "locked", "lean")
+MODES = ("single", "reviewed", "subagent", "locked", "lean")
 DEFAULT_MODE = "single"  # ADR 0012: one context with the test lock did as well as role-split agents for half the cost
 PLUGIN = "tdd-pipeline"
 DEFAULT_TEST_PATTERNS = ("tests/**", "test_*.c", "*_test.c", "*_test.cc")
@@ -327,7 +327,7 @@ def run_mode(run):
 
 def guard_enabled(mode):
     """Test files are locked during implementation in every mode but subagent (configuration 3)."""
-    return mode in ("single", "locked", "lean")
+    return mode in ("single", "reviewed", "locked", "lean")
 
 
 def green_hook_enabled(mode):
