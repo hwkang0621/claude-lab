@@ -140,6 +140,48 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(r["unparsed_avc_lines"], 1)
 
 
+def big_log(noisy=300):
+    """One noisy domain with many different targets, and one rare denial of another domain at the end."""
+    line = ('type=AVC msg=audit(1765700000.%03d:%d): avc:  denied  { %s } for  pid=9 comm="%s" name="%s" dev="sda" '
+            "ino=1 scontext=system_u:system_r:%s:s0 tcontext=system_u:object_r:%s:s0 tclass=file permissive=0\n")
+    out = [line % (n % 1000, n, "read", "scanner", "f%d" % n, "scanner_t", "type%d_t" % n) for n in range(noisy)]
+    out += [line % (0, 9000 + n, "write", "netcfgd", "lease%d" % n, "netcfgd_t", "var_lib_t") for n in range(12)]
+    out.append(line % (0, 9100, "unlink", "netcfgd", "lease0", "netcfgd_t", "var_lib_t"))
+    return "".join(out)
+
+
+class BigLogTests(unittest.TestCase):
+    def cli(self, *args, text=None):
+        return subprocess.run([sys.executable, "-I", SCRIPT, *args], input=text or big_log(),
+                              capture_output=True, text=True, check=False)
+
+    def test_summary_is_short_and_keeps_the_rare_domain(self):
+        out = self.cli(text=big_log(2000)).stdout
+        self.assertLess(len(out), 26000)
+        self.assertIn("netcfgd_t: 13 event(s), 1 row(s)", out)
+        self.assertIn("x13 -> var_lib_t : file { unlink write }", out)
+        self.assertIn("(+11 more)", out)
+        self.assertIn("scanner_t: 2000 event(s), 2000 row(s)  (rows not shown: --source scanner_t)", out)
+
+    def test_filter_shows_every_name_and_only_its_rules(self):
+        out = self.cli("--source", "netcfgd_t").stdout
+        for n in range(12):
+            self.assertIn("lease%d" % n, out)
+        self.assertIn("allow netcfgd_t var_lib_t:file { unlink write };", out)
+        self.assertNotIn("scanner_t", out)
+
+    def test_filtered_but_still_big_is_a_summary_with_rules(self):
+        out = self.cli("--source", "scanner_t").stdout
+        self.assertIn("summarized", out)
+        self.assertIn("allow scanner_t type7_t:file read;", out)
+
+    def test_details_and_no_match(self):
+        self.assertIn("[300] denied", self.cli("--details").stdout)
+        p = self.cli("--source", "nosuch_t")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("netcfgd_t, scanner_t", p.stdout)
+
+
 class CliTests(unittest.TestCase):
     def run_cli(self, args, stdin):
         return subprocess.run(

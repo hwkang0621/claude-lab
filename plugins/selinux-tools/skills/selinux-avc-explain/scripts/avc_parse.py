@@ -5,7 +5,12 @@ Reads audit.log, `ausearch` (raw or -i), dmesg, journalctl or logcat text from
 files or stdin. Python 3 standard library only, so it runs on a build host or
 on a target that has python3; it needs no audit tools.
 
-    avc_parse.py [--json] [FILE ...]      (no FILE or "-" reads stdin)
+    avc_parse.py [--source T] [--target T] [--class C] [--comm NAME] [--details] [--json] [FILE ...]
+                                          (no FILE or "-" reads stdin)
+
+A log with many different denials is printed as a summary, one line per source type, target type and
+class, kept short enough to read in one go. The filters narrow it down, down to every denial in full
+with all its file names and paths; --details prints everything in full whatever the size.
 
 Exit status: 0 denials or grants found, 1 no AVC records, 2 usage or I/O error.
 """
@@ -32,6 +37,11 @@ DANGEROUS = {
     "relabelfrom", "setcurrent", "dyntransition", "ptrace", "module_load",
 }
 PORT_PERMS = {"name_bind", "name_connect"}
+# Text output: more unique denials than this and the summary is printed instead of every record.
+SUMMARY_OVER = 40
+SUMMARY_CHARS = 24000   # a terminal tool shows about 30,000 characters of one command's output
+SHOWN = 5               # names or paths per denial in the text output, unless filtered
+RULES_HEADING = "# naive allow rules (what audit2allow would emit; not a fix to apply as-is)"
 KEEP_EXTRA = ("dest", "src", "laddr", "lport", "faddr", "fport", "saddr", "daddr",
               "capability", "ioctlcmd", "key", "msgtype")
 HINT_TEXT = {
@@ -115,9 +125,26 @@ def hints_for(rec):
     return hints
 
 
-def _add(lst, value, limit=5):
-    if value and value not in lst and len(lst) < limit:
+def _add(lst, value, limit=None):
+    if value and value not in lst and (limit is None or len(lst) < limit):
         lst.append(value)
+
+
+def matches(rec, source=None, target=None, tclass=None, comm=None):
+    """Whether a denial record passes the command line filters (exact type and class, exact comm)."""
+    return ((not source or rec["stype"] == source) and (not target or rec["ttype"] == target)
+            and (not tclass or rec["tclass"] == tclass) and (not comm or comm in rec["comms"]))
+
+
+def apply_filters(result, **filters):
+    """The analyze() result reduced to the matching denials, with counts and rules to fit."""
+    if not any(filters.values()):
+        return result
+    denials = [d for d in result["denials"] if matches(d, **filters)]
+    granted = [d for d in result["granted"] if matches(d, **filters)]
+    return dict(result, denials=denials, granted=granted, events=sum(d["count"] for d in denials),
+                naive_rules=naive_rules(denials),
+                hint_text={h: HINT_TEXT[h] for d in denials + granted for h in d["hints"]})
 
 
 def analyze(stream):
@@ -191,7 +218,6 @@ def analyze(stream):
                 _add(rec["extra"].setdefault(k, []), f[k])
 
     denials = []
-    rules = {}
     for key in order:
         rec = groups[key]
         rec["hints"] = hints_for(rec)
@@ -201,25 +227,98 @@ def analyze(stream):
             granted.append(rec)
             continue
         denials.append(rec)
-        rk = (rec["stype"], rec["ttype"], rec["tclass"])
-        rules.setdefault(rk, set()).update(rec["perms"])
 
-    naive = []
-    for (s, t, c), perms in rules.items():
-        p = sorted(perms)
-        perm_txt = p[0] if len(p) == 1 else "{ " + " ".join(p) + " }"
-        naive.append("allow %s %s:%s %s;" % (s, "self" if s == t else t, c, perm_txt))
     return {
         "events": sum(d["count"] for d in denials),
         "denials": denials,
         "granted": granted,
-        "naive_rules": naive,
+        "naive_rules": naive_rules(denials),
         "unparsed_avc_lines": unparsed,
         "hint_text": {h: HINT_TEXT[h] for d in denials + granted for h in d["hints"]},
     }
 
 
-def render_text(r):
+def naive_rules(denials):
+    """One allow rule per (source, target, class), as audit2allow would write it."""
+    rules = {}
+    for rec in denials:
+        rules.setdefault((rec["stype"], rec["ttype"], rec["tclass"]), set()).update(rec["perms"])
+    out = []
+    for (s, t, c), perms in rules.items():
+        p = sorted(perms)
+        perm_txt = p[0] if len(p) == 1 else "{ " + " ".join(p) + " }"
+        out.append("allow %s %s:%s %s;" % (s, "self" if s == t else t, c, perm_txt))
+    return out
+
+
+def summary_rows(denials):
+    """{source type: [row, ...]}: denials that differ only in permission, user, role or level become one row."""
+    rows = {}
+    for d in denials:
+        key = (d["stype"], d["ttype"], d["tclass"], d["permissive"])
+        row = rows.setdefault(key, {"count": 0, "perms": set(), "comms": [], "files": [], "hints": []})
+        row["count"] += d["count"]
+        row["perms"].update(d["perms"])
+        for c in d["comms"]:
+            _add(row["comms"], c)
+        for f in d["paths"] or d["names"] or d["dbus"]:
+            _add(row["files"], f)
+        for h in d["hints"]:
+            if h != "permissive":
+                _add(row["hints"], h)
+    by_source = {}
+    for (s, t, c, permissive), row in rows.items():
+        files = row["files"]
+        text = "  x%d -> %s : %s { %s }%s" % (row["count"], t, c, " ".join(sorted(row["perms"])),
+                                              "  permissive=1" if permissive else "")
+        if row["comms"]:
+            text += "  comm=" + _shown(row["comms"], 3)
+        if files:
+            text += "  file=" + files[0] + (" (+%d more)" % (len(files) - 1) if len(files) > 1 else "")
+        if row["hints"]:
+            text += "  [" + ", ".join(row["hints"]) + "]"
+        by_source.setdefault(s, []).append((row["count"], text))
+    return by_source
+
+
+def render_summary(r, limit=SUMMARY_CHARS, rules=False):
+    """Every source domain, then its rows. Domains with the most rows are left out first when it gets long,
+    so a domain with a few rare denials is never hidden behind a noisy one."""
+    by_source = summary_rows(r["denials"])
+    order = sorted(by_source, key=lambda s: -sum(n for n, _ in by_source[s]))
+    head = ["# %d unique denial(s) from %d event(s), summarized per source type, target type and class; "
+            "%d granted; %d unparsed AVC line(s)"
+            % (len(r["denials"]), r["events"], len(r["granted"]), r["unparsed_avc_lines"]),
+            "# Narrow it down for full records with every path, and the matching rules: --source TYPE, "
+            "--target TYPE, --class CLASS, --comm NAME (or --details for everything)"]
+    blocks = {}
+    for s in order:
+        rows = sorted(by_source[s], key=lambda x: -x[0])
+        blocks[s] = ["%s: %d event(s), %d row(s)" % (s, sum(n for n, _ in rows), len(rows))] + [t for _, t in rows]
+    size = sum(len(x) + 1 for b in blocks.values() for x in b)
+    for s in sorted(order, key=lambda s: -len(blocks[s])):
+        if size <= limit:
+            break
+        size -= sum(len(x) + 1 for x in blocks[s][1:])
+        blocks[s] = [blocks[s][0] + "  (rows not shown: --source %s)" % s]
+    out = head + [x for s in order for x in blocks[s]]
+    used = {h for d in r["denials"] for h in d["hints"]}
+    if used:
+        out.append("# hints")
+        out.extend("  %s: %s" % (h, t) for h, t in HINT_TEXT.items() if h in used)
+    if rules and r["naive_rules"]:
+        out.append(RULES_HEADING)
+        out.extend("  " + x for x in r["naive_rules"])
+    return "\n".join(out)
+
+
+def _shown(values, limit):
+    if limit is None or len(values) <= limit:
+        return ",".join(values)
+    return ",".join(values[:limit]) + " (+%d more)" % (len(values) - limit)
+
+
+def render_text(r, limit=SHOWN):
     out = []
     out.append("# %d unique denial(s) from %d event(s); %d granted; %d unparsed AVC line(s)"
                % (len(r["denials"]), r["events"], len(r["granted"]), r["unparsed_avc_lines"]))
@@ -232,9 +331,9 @@ def render_text(r):
         info = []
         for label, key in (("comm", "comms"), ("exe", "exe"), ("name", "names"), ("path", "paths"), ("dbus", "dbus")):
             if d[key]:
-                info.append("%s=%s" % (label, ",".join(d[key])))
+                info.append("%s=%s" % (label, _shown(d[key], limit)))
         for k, v in d.get("extra", {}).items():
-            info.append("%s=%s" % (k, ",".join(v)))
+            info.append("%s=%s" % (k, _shown(v, limit)))
         if info:
             out.append("    " + "  ".join(info))
         if d["first_seen"]:
@@ -246,7 +345,7 @@ def render_text(r):
         for h, t in r["hint_text"].items():
             out.append("  %s: %s" % (h, t))
     if r["naive_rules"]:
-        out.append("# naive allow rules (what audit2allow would emit; not a fix to apply as-is)")
+        out.append(RULES_HEADING)
         out.extend("  " + x for x in r["naive_rules"])
     return "\n".join(out)
 
@@ -269,6 +368,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Deduplicate SELinux AVC denials from log text.")
     ap.add_argument("files", nargs="*", help="log files; none or '-' reads stdin")
     ap.add_argument("--json", action="store_true", help="print JSON instead of text")
+    ap.add_argument("--source", metavar="TYPE", help="only denials with this source type (domain)")
+    ap.add_argument("--target", metavar="TYPE", help="only denials with this target type")
+    ap.add_argument("--class", dest="tclass", metavar="CLASS", help="only denials of this object class")
+    ap.add_argument("--comm", metavar="NAME", help="only denials caused by this process name")
+    ap.add_argument("--details", action="store_true", help="every denial in full, however many there are")
     args = ap.parse_args(argv)
 
     lines = []
@@ -283,7 +387,14 @@ def main(argv=None):
         print("avc_parse: %s" % e, file=sys.stderr)
         return 2
 
-    result = analyze(lines)
+    filters = {"source": args.source, "target": args.target, "tclass": args.tclass, "comm": args.comm}
+    filtered = any(filters.values())
+    everything = analyze(lines)
+    result = apply_filters(everything, **filters)
+    if filtered and everything["denials"] and not result["denials"] and not result["granted"]:
+        print("no denial matches; source types in this log: %s"
+              % ", ".join(sorted({d["stype"] for d in everything["denials"]})))
+        return 1
     if not result["denials"] and not result["granted"]:
         if args.json:
             print(json.dumps(result, indent=1))
@@ -291,7 +402,14 @@ def main(argv=None):
             print("no AVC records found (%d unparsed AVC line(s)); look for lines containing 'avc:'"
                   % result["unparsed_avc_lines"])
         return 1
-    print(json.dumps(result, indent=1) if args.json else render_text(result))
+    if args.json:
+        print(json.dumps(result, indent=1))
+    elif len(result["denials"]) > SUMMARY_OVER and not args.details:
+        print(render_summary(result, rules=filtered))
+    elif filtered or args.details:
+        print(render_text(result, limit=None))
+    else:
+        print(render_text(result))
     return 0
 
 

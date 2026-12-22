@@ -12,8 +12,11 @@ The skill runs `scripts/avc_parse.py` (Python 3 standard library only) to dedupl
 
 ```
 python3 skills/selinux-avc-explain/scripts/avc_parse.py /var/log/audit/audit.log
+python3 skills/selinux-avc-explain/scripts/avc_parse.py --source netcfgd_t /var/log/audit/audit.log
 journalctl -b --no-pager | grep 'avc:' | python3 skills/selinux-avc-explain/scripts/avc_parse.py --json
 ```
+
+A log with more than 40 different denials is printed as a summary of about 24 KB at most. `--source`, `--target`, `--class` and `--comm` narrow it down to full records; `--details` prints everything.
 
 Before answering, the skill checks every policy it proposes with `scripts/te_check.py` (also standard library only):
 
