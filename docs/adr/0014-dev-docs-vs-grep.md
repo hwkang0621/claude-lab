@@ -1,8 +1,8 @@
-# 0014 dev-docs의 임베딩 단계는 만들지 않는다: grep이 같은 답을 더 싸게 찾는다
+# 0014 dev-docs를 내리고 개발 문서는 grep으로 확인한다
 
-- 상태: 제안
+- 상태: 채택
 - 날짜: 2026-12-22
-- 결정한 사람: 미정 (Claude 제안)
+- 결정한 사람: Claude 제안, 2026-12-22 사용자가 "내리기"로 결정, PR #45 병합으로 채택
 - 관련: [SPEC-003](../specs/SPEC-003-plugin-ablation.md) "dev-docs와 grep 결과", [SPEC-001](../specs/SPEC-001-dev-docs-mcp.md), [0010](0010-plugin-ablation-results.md), PR #44
 
 ## 배경
@@ -17,18 +17,17 @@ dev-docs는 이름으로 찾는 BM25 검색(1단계)까지 만들었고, 자연�
 문장으로 물은 질문 16번에서도 dev-docs의 첫 검색에 답이 모두 나왔어요. Claude가 질문을 함수나 설정 이름으로 바꿔 검색하기 때문이에요.
 
 ## 결정
-- **2단계(임베딩)와 3단계(hybrid)는 만들지 않아요.** 임베딩이 고칠 검색 실패가 한 번도 없었어요.
-- **문서 확인은 grep으로 해요.** 원문을 받아 두고 `CLAUDE.md`에 위치를 한 줄 적어요. 예: "libnl, 커널 문서, GLib 원문은 ~/docs 아래에 있다. API 세부 사항은 여기서 확인하고 답한다."
-- **plugin을 내릴지는 사용자가 정해요.** 아래 "결정 필요"예요.
-
-## 결정 필요
-- **내리기(Claude 추천):** marketplace에서 빼고 `plugins/dev-docs/`와 비교 workflow를 지워요. c-daemon-review를 내린 이유(ADR 0010)와 같아요. 코드는 git 기록에 남아요.
-- **지금 상태로 두기:** 더 만들지 않고 남겨 둬요. 켜 두면 Claude가 grep 대신 이 도구를 골라 비용이 조금 더 들 수 있어요.
+- **dev-docs를 내려요.** marketplace에서 빼고 `plugins/dev-docs/`와 비교 workflow를 지워요. 코드는 git 기록에 남아요(커밋 `ea27996`).
+- **개발 문서는 grep으로 확인해요.** 원문을 받아 두고 `CLAUDE.md`에 위치를 한 줄 적어요. 예: "libnl, 커널 문서, GLib 원문은 ~/docs 아래에 있다. API 세부 사항은 여기서 확인하고 답한다."
+- **임베딩(SPEC-001 2단계)과 hybrid(3단계)는 만들지 않아요.** 임베딩이 고칠 검색 실패가 한 번도 없었어요.
 
 ## 고려한 대안
+- **지금 상태로 두기:** 켜 두면 Claude가 grep 대신 이 도구를 골라 비용이 더 들 수 있고, 문서가 바뀔 때마다 색인을 다시 만들어야 해요.
 - **2단계를 만들고 다시 재기:** 임베딩은 첫 검색이 빗나갈 때 이득이 나는데 그런 경우가 없었어요.
 - **MCP 도구를 항상 불러 두거나 CLI로 바꿔 `ToolSearch` 턴 없애기:** 한 턴을 줄여도 grep과 비슷해지는 정도라, 색인을 만들고 유지하는 수고를 메우지 못해요.
 
 ## 결과
+- marketplace의 plugin이 다섯 개로 줄어요. 이미 설치한 PC에서는 `claude plugin uninstall dev-docs`로 지우고, 색인 폴더 `~/.cache/claude-lab/dev-docs/`와 설정 `~/.config/claude-lab/dev-docs.toml`도 지워도 돼요.
+- ADR 0010의 "dev-docs는 그대로 둬요"는 이 결정으로 바뀌어요. MCP 서버를 새로 만들 때의 방식(ADR 0007)은 그대로예요.
 - 근거의 범위: 질문 12개, 모델 하나(Sonnet), 널리 알려진 공개 문서예요. dev-docs가 더 맞힌 질문이 없었다는 데까지 말할 수 있어요.
 - 다시 볼 조건: 모델이 이름을 모르는 문서를 다루게 되거나, grep으로 못 찾거나 틀리는 일이 실제로 생길 때예요.

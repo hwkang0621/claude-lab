@@ -1,6 +1,6 @@
 # SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버
 
-- 상태: 확정 (1단계 구현됨, dev-docs 0.1.4. 1단계 완료 기준 가운데 개발 PC의 실제 색인에서 손으로 10개 확인하는 것만 남음. 2·3단계는 만들지 않는 것으로 제안, [ADR 0014](../adr/0014-dev-docs-vs-grep.md))
+- 상태: 보류 (1단계는 dev-docs 0.1.4까지 만들었고, 2026-12-22 grep과 비교한 뒤 plugin을 내렸어요. 2·3단계는 만들지 않아요. [ADR 0014](../adr/0014-dev-docs-vs-grep.md). 아래는 만들 때의 기록이고 코드는 커밋 `ea27996`에 있어요)
 - 날짜: 2026-12-14, 고침 2026-12-15, 2026-12-19(주석 없는 함수), 2026-12-22(긴 절 나누기)
 - 승인: 방향은 사용자 동의(RAG를 MCP 서버로, BM25부터 단계적으로). 2026-12-15 사용자가 "uv로 시작해"로 1단계 착수와 결정 1(가)를 골랐어요. 아래 고친 내용은 1단계 PR 병합으로 확정해요.
 - 관련: [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0007](../adr/0007-mcp-server-uv-script.md)
