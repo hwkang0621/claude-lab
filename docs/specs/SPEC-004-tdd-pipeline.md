@@ -1,6 +1,6 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 확정 (PR #32 병합으로 승인), 1·2·3단계 끝, 4단계 1·2차 끝(결정은 ADR 0012), 3차 끝(독립 리뷰, 구성 6. 결정 제안은 ADR 0013)
+- 상태: 확정 (PR #32 병합으로 승인), 1·2·3단계 끝, 4단계 1·2차 끝(결정은 ADR 0012), 3차 끝(독립 리뷰, 구성 6. 결정은 ADR 0013)
 - 날짜: 2026-12-21
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
@@ -463,7 +463,7 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - 미리 정한 기준("서로 다른 케이스에서 두 번 이상 실패가 통과로 바뀌고, 반대는 없음")은 고친 검사로는 맞아요. 처음 검사로는 리뷰 전 오답이 없어서 판단할 수 없어요.
 - 오류 네 번 중 두 번을 잡았어요. 오류가 난 케이스가 두 개뿐이라 비율로 말할 수는 없지만, "리뷰가 통과시켰으니 맞다"고 볼 수 없다는 것은 분명해요.
 - 자연스럽게 난 오류가 네 번 있어서, 일부러 틀린 수정을 보여 주는 실행은 하지 않았어요.
-- 결정 제안은 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md)에 있어요.
+- 결정은 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md)에 있어요(2026-12-22 사용자가 "선택지로 두기").
 
 ## 2차 전에 고친 것(2026-12-22, tdd-pipeline 0.1.2)
 4단계 1차(PR #37)에서 숨은 테스트는 통과했는데 4번 구성이 blocked로 끝난 두 번과, 3번 구성의 red가 남지 않던 것을 고쳤어요(2026-12-22 사용자가 "먼저 고치기").
@@ -485,5 +485,5 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 
 ## 결정 필요
 - 4단계 1·2차 결과로 정한 것은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md)에 있어요(2026-12-22 사용자가 "제안대로").
-- 3차 결과로 제안한 것은 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md)이에요(결정 전).
+- 3차 결과로 정한 것은 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md)에 있어요(2026-12-22 사용자가 "선택지로 두기").
 - 5번 구성과 Opus 설계 agent는 어려운 케이스가 생기면 그때 재요.

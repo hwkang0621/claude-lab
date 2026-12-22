@@ -33,6 +33,6 @@
 - [0010 켠 것과 끈 것 비교 결과에 따라 c-daemon-review를 내리고 나머지는 유지한다](adr/0010-plugin-ablation-results.md) (채택)
 - [0011 tdd-pipeline은 agent, hook, 스크립트를 한 plugin에 둔다 (ADR 0003 예외)](adr/0011-tdd-pipeline-one-plugin.md) (채택)
 - [0012 tdd-pipeline 측정 결과: 작은 버그는 agent 하나, TDD가 필요하면 agent 하나에 테스트 잠금](adr/0012-tdd-pipeline-measurement-results.md) (채택)
-- [0013 마지막 독립 리뷰는 기본이 아니라 틀리면 비싼 변경에 고르는 선택지로 둔다](adr/0013-tdd-pipeline-final-review.md) (제안)
+- [0013 마지막 독립 리뷰는 기본이 아니라 틀리면 비싼 변경에 고르는 선택지로 둔다](adr/0013-tdd-pipeline-final-review.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
