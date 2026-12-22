@@ -1,6 +1,6 @@
 # SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교
 
-- 상태: 확정 (PR #27 병합으로 승인)
+- 상태: 구현됨 (PR #27 병합으로 확정, 측정과 결정은 [ADR 0010](../adr/0010-plugin-ablation-results.md). dev-docs와 grep 비교는 실제로 써 본 뒤에 하기로 해서 남음)
 - 날짜: 2026-12-21
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-003 올리기"), 원문 주는 방법(스크립트)과 실행 방법을 정했어요. 판단 기준 수치는 Claude 추천값이고, 1단계 결과를 본 뒤 한 번 다시 맞춰요.
 - 관련: [ADR 0004](../adr/0004-plugin-eval-policy.md), `.github/workflows/evals.yml`, `.github/scripts/eval_failed_answers.py`, 계획 문서 "다음 계획 (2026-12-20)"
@@ -9,7 +9,7 @@
 모델이 좋아지면서 skill이나 문서 검색 없이도 비슷한 답이 나올 수 있어요. plugin마다 같은 과제를 plugin을 켠 채로, 끈 채로 돌려 점수, 토큰, 턴을 비교하고, 그 결과로 plugin을 유지할지, 줄일지, 뺄지 정해요.
 
 ## 범위
-- **포함:** 잴 값과 계산법, 비교용 케이스의 기준, dev-docs와 grep의 비교 방법, 결과 요약 스크립트, 수동 실행 방법과 사용량 상한, 판단 기준, 결과 기록(ADR 0009).
+- **포함:** 잴 값과 계산법, 비교용 케이스의 기준, dev-docs와 grep의 비교 방법, 결과 요약 스크립트, 수동 실행 방법과 사용량 상한, 판단 기준, 결과 기록(ADR 0010).
 - **제외:**
   - PR마다 도는 eval. 지금처럼 바뀐 plugin만, 켠 쪽만 돌려요(ADR 0004).
   - c-tooling. hook은 결과가 매번 같고 모델 문맥을 쓰지 않아서 잴 것이 없어요.
@@ -51,7 +51,7 @@ skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict �
 
 ### 실행
 - `evals.yml` 수동 실행에 입력 세 개를 더해요. `case_tag`(예: `ablation`, 비우면 전부), `runs`(비우면 케이스에 적힌 횟수, 1~6), `exclude_graders`(비교 점수에서 뺄 형식 grader 이름, 공백으로 구분, 예: `verdict`). `ablation`은 `with-without`을 골라요.
-- 요약 스크립트 `.github/scripts/eval_ablation_summary.py`가 결과 JSON과 실행 기록을 읽어 케이스·arm별 표를 Actions 요약과 로그에 Markdown으로 써요. 표 아래에 판단 기준에 따른 참고 판단(유지 후보, 경계, 축소 후보, 차이 없음)을 한 줄 붙이고, 결정은 ADR 0009에서 해요. 표준 라이브러리만 쓰고 `python3 -I`로 돌려요.
+- 요약 스크립트 `.github/scripts/eval_ablation_summary.py`가 결과 JSON과 실행 기록을 읽어 케이스·arm별 표를 Actions 요약과 로그에 Markdown으로 써요. 표 아래에 판단 기준에 따른 참고 판단(유지 후보, 경계, 축소 후보, 차이 없음)을 한 줄 붙이고, 결정은 ADR에서 해요(이번 결과는 ADR 0010). 표준 라이브러리만 쓰고 `python3 -I`로 돌려요.
 - 결과 JSON의 구조는 문서에 없어서, 스크립트는 알려진 이름(camelCase와 snake_case)을 차례로 찾고, 토큰·턴·도구 호출이 없으면 실행 기록(trace.jsonl)에서 세요. `--fields`로 첫 실행의 필드 목록을 로그에 남겨서, 다음 실제 실행에서 구조를 확인해요.
 - 단위 테스트는 `.github/scripts/tests/`에 두고 `validate.yml`이 PR마다 돌려요.
 - 사용량: 수동 실행만, 하루에 plugin 하나, 케이스당 2회, 실행당 상한 3달러, 모델 `claude-sonnet-5-5`(ADR 0004와 같아요).
@@ -70,7 +70,7 @@ skill이 정한 출력 형식을 보는 grader(예: c-daemon-review의 verdict �
 | 0 | 이 spec 확정 | PR #27 병합 |
 | 1 | 결과 JSON 확인: c-daemon-review를 `with-without`, 케이스당 1회로 수동 실행 | 토큰·턴 필드와 with-only 표시 방법을 이 spec에 적음 |
 | 2 | 요약 스크립트, workflow 입력, 테스트(PR 하나, 작업마다 commit) | CI 통과, 병합 뒤 수동 실행 한 번에서 표가 나오고 토큰·턴 칸이 채워짐 |
-| 3 | plugin별 비교용 케이스(plugin 하나에 PR 하나, `version` 올림) | 각 케이스가 켠 쪽에서 0.75 이상 |
+| 3 | plugin별 비교용 케이스(plugin 하나에 PR 하나, `version` 올림) | 각 케이스가 켠 쪽에서 0.75 이상. selinux-tools의 `boot-log-mixed`만 만들고 멈춤(ADR 0010) |
 | 4 | c-daemon-review, selinux-tools, yocto-tools 측정(dev-docs는 실제로 써 본 뒤) | 측정 기록 표(2026-12-21) |
 | 5 | plugin별 결정 | [ADR 0010](../adr/0010-plugin-ablation-results.md) 채택 |
 
