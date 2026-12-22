@@ -228,6 +228,8 @@ GitHub Actions 실행 51040235535, selinux-tools 0.3.0과 yocto-tools 0.2.0, `cl
 - **`te_check.py`:** 끈 쪽이 쓴 module 두 개도 규칙 87개가 모두 맞고 컴파일됐어요. 끈 쪽이 스스로 `checkmodule`을 돌려 이름 규칙 오류까지 고쳤어요. 요청에 `checkmodule`로 컴파일되게 하라고 적었으니, 말하지 않아도 확인하는지는 알 수 없어요.
 - **채점 고침:** 32개 답을 모두 읽고 하나를 고쳤어요. `s3`의 켠 쪽 첫 실행은 도메인 "전이"라고 바르게 적었는데 채점기가 "전환"만 알아봐서 0.75였어요. 1.00으로 고치고 채점기도 고쳤어요. 나머지 31개는 그대로예요.
 
+케이스, 로그를 만드는 스크립트, 실행 workflow는 plugin과 함께 지웠어요. 다시 재려면 커밋 `06e28ee`의 `plugins/selinux-tools/compare/`, `plugins/yocto-tools/compare/`, `.github/scripts/log_compare.py`, `.github/workflows/log-compare.yml`을 쓰면 돼요(`s3`의 채점 정규식에 "전이"를 더해야 해요).
+
 미리 정한 기준으로는 두 plugin 모두 4번(내린다)이에요. 점수 이득이 없고, 비용이 15% 이상 낮지도 않아요.
 
 말할 수 있는 범위:

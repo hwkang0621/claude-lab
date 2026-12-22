@@ -1,6 +1,6 @@
 # 0009 selinux-tools는 설명을 줄이고, 제안한 정책을 컴파일로 검증한다
 
-- 상태: 채택
+- 상태: 대체됨([ADR-0015](0015-large-log-parsers.md), plugin을 내림)
 - 날짜: 2026-12-21
 - 결정한 사람: Claude 제안, 2026-12-21 사용자가 "줄이고 검증 추가"를 고름, 이 PR 병합으로 채택
 - 관련: [SPEC-003](../specs/SPEC-003-plugin-ablation.md), [0004](0004-plugin-eval-policy.md), `plugins/selinux-tools/`

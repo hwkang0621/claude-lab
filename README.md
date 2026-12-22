@@ -3,8 +3,7 @@
 임베디드 Linux C/C++ 개발에 두루 쓰려고 직접 만들어 쓰는 Claude Code 플러그인 모음(marketplace)입니다.
 
 > **English:** A personal Claude Code plugin marketplace I build and use for embedded Linux C/C++ development:
-> C/C++ formatting hooks, SELinux and Yocto/BitBake helpers, a test-first fix workflow,
-> and a tech news digest.
+> C/C++ formatting hooks, a test-first fix workflow, and a tech news digest.
 > Install with `claude plugin marketplace add hwkang0621/claude-lab`. The docs are mostly in Korean.
 
 ## 플러그인
@@ -12,11 +11,9 @@
 |---|---|
 | c-tooling | c-format-guard hook: C/C++ 파일 수정 뒤 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
 | tech-digest | 커널, netdev, iproute2·tc, nftables, eBPF, 셀룰러 데이터 경로, Claude Code·AI 에이전트 소식을 짧게 요약하는 스킬 |
-| selinux-tools | `selinux-avc-explain` 스킬: AVC 거부 로그를 파싱 스크립트로 정리하고, 원인과 가장 작은 수정(재라벨, boolean, 포트, 최소 규칙)을 제안 |
-| yocto-tools | `bitbake-helper` 스킬: Yocto/BitBake 빌드가 실패하거나 설정이 먹지 않는 이유를 로그 스캐너로 찾고 가장 작은 수정을 제안 |
 | tdd-pipeline | C/C++ 버그 수정과 작은 기능을 테스트부터 쓰고 고치는 스킬. 새 테스트가 고치기 전 코드에서 실패하는지 스크립트로 확인하고, 고치는 동안 hook으로 테스트를 잠금. 기본은 agent 하나(`single`)이고 마지막 독립 리뷰(`reviewed`)나 역할을 나눈 agent는 골라서 씀. 언제 무엇을 쓰는지는 [plugins/tdd-pipeline/README.md](plugins/tdd-pipeline/README.md) |
 
-네트워크 데몬 리뷰 plugin `c-daemon-review`는 plugin 없이도 같은 결과가 나와서 2026-12-21에 내렸습니다([ADR 0010](docs/adr/0010-plugin-ablation-results.md)). 개발 문서 검색 plugin `dev-docs`는 grep이 같은 답을 더 싸게 찾아서 2026-12-22에 내렸습니다([ADR 0014](docs/adr/0014-dev-docs-vs-grep.md)). 문서는 원문을 받아 두고 `CLAUDE.md`에 위치를 한 줄 적어 grep으로 확인합니다.
+네트워크 데몬 리뷰 plugin `c-daemon-review`는 plugin 없이도 같은 결과가 나와서 2026-12-21에 내렸습니다([ADR 0010](docs/adr/0010-plugin-ablation-results.md)). 개발 문서 검색 plugin `dev-docs`는 grep이 같은 답을 더 싸게 찾아서 2026-12-22에 내렸습니다([ADR 0014](docs/adr/0014-dev-docs-vs-grep.md)). 문서는 원문을 받아 두고 `CLAUDE.md`에 위치를 한 줄 적어 grep으로 확인합니다. 로그를 정리하는 plugin `selinux-tools`와 `yocto-tools`는 11만 줄까지 되는 큰 로그에서도 plugin 없이 같은 답이 나와서 2026-12-22에 내렸습니다([ADR 0015](docs/adr/0015-large-log-parsers.md)).
 
 ## 문서
 설계와 결정 기록은 [docs/](docs/README.md)에 있습니다. 새 플러그인이나 서버는 [docs/specs/](docs/specs/)에 spec을 먼저 쓰고, 굳어진 결정은 [docs/adr/](docs/adr/)에 남깁니다.
@@ -24,7 +21,7 @@
 ## 설치
 ```
 claude plugin marketplace add hwkang0621/claude-lab
-claude plugin install selinux-tools@hwkang-claude-lab
+claude plugin install tdd-pipeline@hwkang-claude-lab
 ```
 
 ## 검증
@@ -34,9 +31,9 @@ for p in plugins/*/; do claude plugin validate "$p" --strict; done
 ```
 
 ## 평가(eval)
-`selinux-tools`, `tech-digest`, `yocto-tools`에는 `evals/` 폴더가 있습니다. 케이스 하나는 `evals/<case>/prompt.md`(Claude에게 보낼 요청과 턴 제한)와 `graders/*.md`(정규식이나 도구 호출로 채점)로 되어 있고, `claude plugin eval`로 돌립니다.
+`tech-digest`에는 `evals/` 폴더가 있습니다. 케이스 하나는 `evals/<case>/prompt.md`(Claude에게 보낼 요청과 턴 제한)와 `graders/*.md`(정규식이나 도구 호출로 채점)로 되어 있고, `claude plugin eval`로 돌립니다.
 ```
-cd plugins/selinux-tools
+cd plugins/tech-digest
 claude plugin eval . --ablation none --runs 1   # 빠르게 한 번
 claude plugin eval .                            # 플러그인 없이 돌린 결과와 비교(Δ)
 ```
