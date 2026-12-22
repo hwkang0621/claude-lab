@@ -23,12 +23,12 @@ on:
       case:
         description: "Case under plugins/tdd-pipeline/cases/"
         type: choice
-        options: [mtu-trailing-chars, iproute2-parse-validation, libnl-bond-parse, iproute2-json-pretty-arrays]
+        options: [mtu-trailing-chars, iproute2-parse-validation, libnl-bond-parse, iproute2-json-pretty-arrays, iproute2-flush-large-route, iproute2-unpadded-last-message, libnl-tunnel-link-refs, libnl-route-nhid-replace]
         default: mtu-trailing-chars
       config:
-        description: "SPEC-004 configuration: locked (4), subagent (3), plain (1, no plugin), single (2), lean (5)"
+        description: "SPEC-004 configuration: locked (4), subagent (3), plain (1, no plugin), single (2), lean (5), reviewed (6)"
         type: choice
-        options: [locked, subagent, plain, single, lean]
+        options: [locked, subagent, plain, single, lean, reviewed]
         default: locked
       max_budget_usd:
         description: "Cost cap for the run; empty = 6 with the plugin, 3 without (SPEC-004 decision 4)"
@@ -102,7 +102,7 @@ jobs:
           set -eu
           case "$IN_CASE" in *[!a-z0-9-]*|"") echo "::error::bad case"; exit 1;; esac
           [ -f "plugins/tdd-pipeline/cases/$IN_CASE/case.json" ] || { echo "::error::no case $IN_CASE"; exit 1; }
-          case "$IN_CONFIG" in locked|subagent|plain|single|lean) ;; *) echo "::error::bad config"; exit 1;; esac
+          case "$IN_CONFIG" in locked|subagent|plain|single|lean|reviewed) ;; *) echo "::error::bad config"; exit 1;; esac
           budget=$IN_BUDGET
           if [ -z "$budget" ]; then
             if [ "$IN_CONFIG" = plain ]; then budget=3; else budget=6; fi
@@ -120,7 +120,7 @@ jobs:
       - name: Build tools for the case
         # libnl's own test suite (make check) needs libcheck; without it an agent that adds a test
         # there cannot build it and the run stops for a reason that is not the configuration's.
-        if: env.CASE == 'libnl-bond-parse'
+        if: startsWith(env.CASE, 'libnl-')
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq flex bison autoconf automake libtool pkg-config check
@@ -199,10 +199,10 @@ jobs:
           head -n 400 "$OUT/change.diff"
           echo "::endgroup::"
           if [ -d "$OUT/tdd" ]; then
-            echo "::group::hand-off documents (first 40 lines each)"
+            echo "::group::hand-off documents (first 60 lines each)"
             find "$OUT/tdd" -type f -name '0*.md' | sort | while IFS= read -r f; do
               echo "=== ${f#"$OUT/tdd/"}"
-              head -n 40 "$f"
+              head -n 60 "$f"
             done
             echo "::endgroup::"
           fi
@@ -220,6 +220,23 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
+      - name: Hidden test before the review
+        # reviewed mode: diff.patch is what the reviewer read, so the same run also scores one agent
+        # with the test lock and no review (configuration 2). Information only; it does not fail the job.
+        if: always() && steps.claude.outcome != 'skipped' && env.CONFIG == 'reviewed'
+        run: |
+          set -uo pipefail
+          patch=$(find "$OUT/tdd" -type f -name diff.patch | sort | tail -n 1)
+          status=no-review
+          if [ -n "$patch" ]; then
+            status=no-rebuild
+            if python3 -I .github/scripts/tdd_case.py rebuild "$CASE_DIR" "$patch" "$RUNNER_TEMP/before"; then
+              python3 -I .github/scripts/tdd_case.py hidden "$CASE_DIR" "$RUNNER_TEMP/before" | tee "$OUT/hidden-before-review.log"
+              status=$(sed -n 's/^HIDDEN status=//p' "$OUT/hidden-before-review.log" | tail -n 1)
+            fi
+          fi
+          after=$(sed -n 's/^HIDDEN status=//p' "$OUT/hidden.log" | tail -n 1)
+          echo "REVIEW EFFECT before=$status after=${after:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always() && steps.claude.outcome != 'skipped'
         with:

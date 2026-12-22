@@ -14,6 +14,8 @@ case.json takes either "scaffold" (a script under the repository root that build
 
 Commands:
   prepare CASE_DIR WORK_DIR [--ref parent|fix]   build the work folder (default: the parent commit)
+  rebuild CASE_DIR PATCH WORK_DIR                a fresh work folder with a run's diff.patch applied: the state
+                                                 the reviewer saw, for scoring the run before its review
   hidden CASE_DIR WORK_DIR                       copy WORK_DIR without .git and .tdd, add the hidden
                                                  test, build and run it; prints "HIDDEN status=..."
   verify CASE_DIR                                no Claude: the hidden test must fail on the parent
@@ -113,6 +115,16 @@ def prepare(case_dir, work, ref="parent"):
         git(work, "add", "-A")
         git(work, "commit", "-q", "-m", "case files: specs and tests for the task")
     return case
+
+
+def rebuild(case_dir, patch, work):
+    """The parent with PATCH applied. git apply refuses paths outside WORK."""
+    prepare(case_dir, work)
+    path = os.path.abspath(patch)
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise CaseError("no patch file: %s" % patch)
+    if os.path.getsize(path):
+        git(work, "apply", "--whitespace=nowarn", path)
 
 
 def ignore_top(src_root):
@@ -324,6 +336,10 @@ def main(argv=None):
     a.add_argument("case_dir")
     a.add_argument("work_dir")
     a.add_argument("--ref", choices=("parent", "fix"), default="parent")
+    a = sub.add_parser("rebuild")
+    a.add_argument("case_dir")
+    a.add_argument("patch")
+    a.add_argument("work_dir")
     a = sub.add_parser("hidden")
     a.add_argument("case_dir")
     a.add_argument("work_dir")
@@ -344,6 +360,10 @@ def main(argv=None):
         if args.cmd == "prepare":
             prepare(args.case_dir, args.work_dir, args.ref)
             print("prepared %s (%s) in %s" % (os.path.basename(os.path.abspath(args.case_dir)), args.ref, args.work_dir))
+            return 0
+        if args.cmd == "rebuild":
+            rebuild(args.case_dir, args.patch, args.work_dir)
+            print("rebuilt %s in %s" % (args.patch, args.work_dir))
             return 0
         if args.cmd == "hidden":
             status, out = hidden(args.case_dir, args.work_dir, args.timeout)

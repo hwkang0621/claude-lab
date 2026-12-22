@@ -99,6 +99,17 @@ class MtuCase(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(keep, "src", ".hidden", "test_mtu_hidden.c")))
         self.assertFalse(os.path.exists(os.path.join(self.work, ".hidden")))
 
+    def test_rebuild_gives_the_parent_with_the_patch(self):
+        t.rebuild(MTU, os.path.join(MTU, "fix.patch"), self.work)
+        self.assertEqual(t.hidden(MTU, self.work, keep=os.path.join(self.tmp.name, "h"))[0], "pass")
+        empty = os.path.join(self.tmp.name, "empty.patch")
+        write(empty, "")
+        other = os.path.join(self.tmp.name, "other")
+        t.rebuild(MTU, empty, other)
+        self.assertEqual(t.hidden(MTU, other, keep=os.path.join(self.tmp.name, "h2"))[0], "fail")
+        with self.assertRaises(t.CaseError):
+            t.rebuild(MTU, os.path.join(self.tmp.name, "none.patch"), os.path.join(self.tmp.name, "third"))
+
     def test_changes_lists_edits_new_files_and_skips_ignored_and_tdd(self):
         t.prepare(MTU, self.work)
         base = os.path.join(self.tmp.name, "base")
