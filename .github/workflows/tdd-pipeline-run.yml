@@ -118,10 +118,12 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "case=$IN_CASE config=$IN_CONFIG budget=$budget model=$RUN_MODEL"
       - name: Build tools for the case
+        # libnl's own test suite (make check) needs libcheck; without it an agent that adds a test
+        # there cannot build it and the run stops for a reason that is not the configuration's.
         if: env.CASE == 'libnl-bond-parse'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq flex bison autoconf automake libtool pkg-config
+          sudo apt-get install -y -qq flex bison autoconf automake libtool pkg-config check
       - uses: actions/setup-node@v4
         with:
           node-version: 22
