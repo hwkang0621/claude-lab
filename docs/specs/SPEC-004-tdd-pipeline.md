@@ -395,5 +395,5 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 8. **spec 형식:** `specs/<기능>.md`, ID `<영역>-<번호>`, 테스트 주석 `/* spec: <ID> */`. 작업 대상 저장소에 이미 쓰는 형식이 있으면 거기에 맞춰요.
 
 ## 결정 필요
-- 4단계 1·2차 결과로 정할 것은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md)에 제안으로 적었어요. 사용자가 정하면 그 ADR을 채택으로 바꿔요.
+- 4단계 1·2차 결과로 정한 것은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md)에 있어요(2026-12-22 사용자가 "제안대로").
 - 5번 구성과 Opus 설계 agent는 어려운 케이스가 생기면 그때 재요.
