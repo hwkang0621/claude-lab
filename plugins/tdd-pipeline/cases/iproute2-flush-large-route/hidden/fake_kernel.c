@@ -16,7 +16,10 @@
 #include <linux/neighbour.h>
 #include <linux/if_addr.h>
 
-#define MAXOBJ 256
+#define MAXOBJ 4096
+/* netlink_sendmsg() refuses a send longer than sk_sndbuf - 32; libnetlink asks for 32768 and the kernel
+ * doubles it. */
+#define SEND_LIMIT (2 * 32768 - 32)
 static char *obj[MAXOBJ];
 static int nobj = -1, deleted, bad, on, pos, dumping;
 static unsigned seq;
@@ -41,7 +44,7 @@ static void setup(void)
 	nobj = env("FK_COUNT");
 	for (i = 0; i < nobj; i++) {
 		struct nlmsghdr *n = calloc(1, 65536);
-		struct in6_addr a = { .s6_addr = { 0x20, 1, 0xd, 0xb8, 0, i } };
+		struct in6_addr a = { .s6_addr = { 0x20, 1, 0xd, 0xb8, i >> 8, i } };
 		int ifi = 1;
 
 		if (k && !strcmp(k, "neigh")) {
@@ -91,12 +94,14 @@ static int is_nl(int fd)
 	return !getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &d, &l) && d == AF_NETLINK;
 }
 
+#define PASS -2
 static ssize_t request(const char *b, size_t len)
 {
 	const struct nlmsghdr *n = (const void *)b;
 	size_t total = len;
 
 	if (nobj < 0) setup();
+	if (len > SEND_LIMIT) { errno = EMSGSIZE; return -1; }
 	while (NLMSG_OK(n, len)) {
 		if (n->nlmsg_type == RTM_GETROUTE || n->nlmsg_type == RTM_GETNEIGH ||
 		    n->nlmsg_type == RTM_GETADDR) {
@@ -113,7 +118,7 @@ static ssize_t request(const char *b, size_t len)
 			}
 			if (!hit) bad++;
 		} else if (n->nlmsg_type == RTM_GETLINK)
-			return -2;
+			return PASS;
 		n = NLMSG_NEXT(n, len);
 	}
 	return total;
@@ -123,7 +128,7 @@ ssize_t send(int fd, const void *b, size_t l, int f)
 {
 	static ssize_t (*real)(int, const void *, size_t, int);
 	if (!real) real = dlsym(RTLD_NEXT, "send");
-	if (is_nl(fd)) { ssize_t r = request(b, l); if (r >= 0) return r; on = 0; }
+	if (is_nl(fd)) { ssize_t r = request(b, l); if (r != PASS) return r; on = 0; }
 	return real(fd, b, l, f);
 }
 
@@ -139,7 +144,7 @@ ssize_t sendmsg(int fd, const struct msghdr *m, int f)
 		}
 		ssize_t r = request(b, l);
 		free(b);
-		if (r >= 0) return r;
+		if (r != PASS) return r;
 		on = 0;
 	}
 	return real(fd, m, f);
