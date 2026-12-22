@@ -26,6 +26,10 @@ Run the parser on every log, even a single pasted line, instead of reading denia
 python3 "${CLAUDE_SKILL_DIR}/scripts/avc_parse.py" /path/to/audit.log     # or "-" with the lines on stdin
 ```
 
+A log with many different denials comes back as a summary, one line per source type, target type and class. Narrow it
+down with `--source netcfgd_t` (also `--target`, `--class`, `--comm`) to get full records, every path and the
+matching rules.
+
 It deduplicates, joins SYSCALL/PATH records by serial, decodes hex paths and adds hints. Explain each **unique**
 denial once, most frequent or most blocking first. No lines given and you are on the logging machine: try
 `ausearch -m AVC,USER_AVC -ts recent`, then `journalctl -b | grep avc:`, then `dmesg | grep avc:`. If `python3` is
