@@ -47,9 +47,9 @@ Built objects and binaries are not test files.
 
 | Mode | Measurement configuration | Agents | Test lock and test script |
 |---|---|---|---|
-| `locked` (default) | 4 | designer, design-reviewer, test-writer, implementer, code-reviewer | yes |
+| `locked` | 4 | designer, design-reviewer, test-writer, implementer, code-reviewer | yes |
 | `lean` | 5 | designer, test-writer, implementer | yes |
-| `single` | 2 | none, one context | yes (by phase) |
+| `single` (default) | 2 | none, one context | yes (by phase) |
 | `subagent` | 3 | designer, design-reviewer, implementer (tests, then fix), test-checker, code-reviewer | no |
 
 Configuration 1 of SPEC-004 is the plugin turned off. Pick a mode for a project with `echo lean > .tdd/mode`.

@@ -140,7 +140,7 @@ plugins/tdd-pipeline/
   evals/
 ```
 - 이름은 `tdd-pipeline`이에요(kebab-case, `claude-`로 시작하지 않음).
-- 구성은 같은 plugin의 모드로 둬요. `single`(2번), `subagent`(3번), `locked`(4번, 기본), `lean`(5번)이에요. 1번은 plugin을 끈 상태예요. 측정이 끝나면 결과에 따라 쓸 모드만 남겨요. eval에서는 케이스의 scaffold가 작업 폴더에 `.tdd/mode`를 써서 모드를 고르고, 모드마다 eval 폴더를 따로 둬서 `--eval-dir`로 골라 돌려요. scaffold가 작업 폴더에서 돈다는 것은 1단계에서 확인했어요.
+- 구성은 같은 plugin의 모드로 둬요. `single`(2번, 0.2.0부터 기본), `subagent`(3번), `locked`(4번, 0.1.x의 기본), `lean`(5번)이에요. 1번은 plugin을 끈 상태예요. 4단계 측정 뒤 기본을 `single`로 바꿨고, 나머지는 이름으로 고르는 선택지로 남겼어요(ADR 0012). eval에서는 케이스의 scaffold가 작업 폴더에 `.tdd/mode`를 써서 모드를 고르고, 모드마다 eval 폴더를 따로 둬서 `--eval-dir`로 골라 돌려요. scaffold가 작업 폴더에서 돈다는 것은 1단계에서 확인했어요.
 - agent, hook, 스크립트가 한 plugin에 같이 들어가요. ADR 0003은 리뷰와 스크립트 실행을 plugin으로 나누라고 했지만, 이 workflow는 한 단위로 움직여야 의미가 있어요. 리뷰 agent는 읽기 전용으로 두고, 이 예외는 구현 PR에서 새 ADR로 남겨요(정한 것 6).
 - 다른 저장소에서 쓸 때는 설치만 하면 되고, 저장소마다 다른 빌드·테스트 명령은 `00-task.md`에 적거나 designer가 찾아서 `01-design.md`에 적어요.
 
