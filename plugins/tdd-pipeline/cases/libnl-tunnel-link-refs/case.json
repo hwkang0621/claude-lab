@@ -1,0 +1,11 @@
+{
+  "title": "libnl: printing a tunnel link keeps a reference to its parent link",
+  "repo": "https://github.com/thom311/libnl",
+  "parent": "e71bdfb1112a04ad48df0a2c3322c4d6cd61e6c7",
+  "fix": "75352b796993b264879dd0469325925b09e4c143",
+  "fix_date": "2025-08",
+  "hidden": {
+    "build": "{ make distclean || true; } >/dev/null 2>&1; { ./autogen.sh && ./configure --disable-cli --disable-static; } >/dev/null && make -j4 >/dev/null && cc -Iinclude .hidden/test_link_refs.c -o .hidden/run lib/.libs/libnl-route-3.so lib/.libs/libnl-3.so",
+    "run": "LD_LIBRARY_PATH=lib/.libs MALLOC_PERTURB_=165 .hidden/run"
+  }
+}
