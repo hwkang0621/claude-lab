@@ -17,7 +17,7 @@
 ### Specs
 - [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (보류, 1단계까지 만들었다가 내림, ADR 0014)
 - [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨)
-- [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014, 큰 로그 비교는 측정이 남음)
+- [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014, 큰 로그 비교는 ADR 0015)
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013)
 
 ### ADR
@@ -29,11 +29,12 @@
 - [0006 주간 기술 요약은 tech-research 저장소에서 만든다](adr/0006-weekly-digest-in-tech-research.md) (채택)
 - [0007 MCP 서버는 공식 Python SDK를 PEP 723으로 선언하고 `uv run --script`로 띄운다](adr/0007-mcp-server-uv-script.md) (채택)
 - [0008 자동 PR 리뷰는 git으로 diff 전체를 읽고, 무엇을 읽었는지 매번 남긴다](adr/0008-review-reads-whole-diff.md) (채택)
-- [0009 selinux-tools는 설명을 줄이고, 제안한 정책을 컴파일로 검증한다](adr/0009-selinux-tools-verify-not-explain.md) (채택)
+- [0009 selinux-tools는 설명을 줄이고, 제안한 정책을 컴파일로 검증한다](adr/0009-selinux-tools-verify-not-explain.md) (대체됨, ADR 0015)
 - [0010 켠 것과 끈 것 비교 결과에 따라 c-daemon-review를 내리고 나머지는 유지한다](adr/0010-plugin-ablation-results.md) (채택)
 - [0011 tdd-pipeline은 agent, hook, 스크립트를 한 plugin에 둔다 (ADR 0003 예외)](adr/0011-tdd-pipeline-one-plugin.md) (채택)
 - [0012 tdd-pipeline 측정 결과: 작은 버그는 agent 하나, TDD가 필요하면 agent 하나에 테스트 잠금](adr/0012-tdd-pipeline-measurement-results.md) (채택)
 - [0013 마지막 독립 리뷰는 기본이 아니라 틀리면 비싼 변경에 고르는 선택지로 둔다](adr/0013-tdd-pipeline-final-review.md) (채택)
 - [0014 dev-docs를 내리고 개발 문서는 grep으로 확인한다](adr/0014-dev-docs-vs-grep.md) (채택)
+- [0015 selinux-tools와 yocto-tools를 내리고 로그는 기본 도구로 본다](adr/0015-large-log-parsers.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
