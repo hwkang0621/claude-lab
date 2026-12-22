@@ -162,7 +162,7 @@ def clip_around(line, match):
     with "(signal: 9, SIGKILL: kill)" at its end."""
     if match.end() <= MAX_LINE - 3 or len(line) <= MAX_LINE:
         return clip(line)
-    start = max(match.start() - 40, 80)
+    start = max(match.start() - 110, 80)     # what failed usually stands just before the matched words
     return "%s ... %s" % (line[:80], line[start:start + MAX_LINE - 85])
 
 
