@@ -1,0 +1,11 @@
+{
+  "title": "iproute2: receive loops exit on a last message without padding",
+  "repo": "https://github.com/iproute2/iproute2",
+  "parent": "255cac0a19215a5787bffacda1ed3a92cc22b14b",
+  "fix": "c6d58ffbb7f7f84c291a01b55cfc6089f85a1ccf",
+  "fix_date": "2026-11",
+  "hidden": {
+    "build": "{ make clean || true; } >/dev/null 2>&1; ./configure >/dev/null && make -j4 SUBDIRS=lib >/dev/null && cc -O1 -Wno-unused-result -Iinclude -Iinclude/uapi .hidden/test_unpadded.c -o .hidden/run -Wl,--wrap=recvmsg,--wrap=sendmsg lib/libnetlink.a lib/libutil.a -lm $(grep -o -- '-lselinux' config.mk | head -n 1)",
+    "run": ".hidden/run"
+  }
+}

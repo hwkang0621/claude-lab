@@ -69,6 +69,12 @@ class SubagentStopTest(unittest.TestCase):
         self.hook(stop("tdd-pipeline:test-checker", "---\nstatus: pass\n---\n"))
         self.assertEqual(tddlib.read_doc(os.path.join(self.run, "05-test-check.md"))["status"], "pass")
 
+    def test_final_review_is_saved_as_the_code_review(self):
+        tddlib.write_phase(self.run, "review")
+        r = self.hook(stop("tdd-pipeline:final-reviewer", "---\nverdict: fix\n---\n- src/a.c:3 — A-001 — x — y"))
+        self.assertEqual(r.stdout.strip(), "")
+        self.assertEqual(tddlib.read_doc(os.path.join(self.run, "06-code-review.md"))["verdict"], "fix")
+
     def test_review_in_a_fence_after_a_rule(self):
         msg = "Checked.\n\n---\n\nDetails.\n\n```\n---\nverdict: rework\n---\n- src/a.c:1 — x — y\n```\n"
         self.hook(stop("tdd-pipeline:code-reviewer", msg))

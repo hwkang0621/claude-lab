@@ -132,6 +132,21 @@ class StateTest(unittest.TestCase):
         self.assertNotIn(".tdd/", patch)
         self.assertNotIn("a.out", patch)
 
+    @unittest.skipUnless(HAVE_GIT, "needs git")
+    def test_diff_after_the_review_keeps_the_reviewed_patch(self):
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "base")
+        run = os.path.join(self.root, self.start("--goal", "x", "--mode", "reviewed")["run_dir"])
+        write(self.root, "src/mtu.c", "int first;\n")
+        run_script("state.py", ["diff"], root=self.root)
+        tddlib.write_doc(os.path.join(run, "06-code-review.md"), {"verdict": "fix"})
+        write(self.root, "src/mtu.c", "int second;\n")
+        out = json.loads(run_script("state.py", ["diff"], root=self.root).stdout)
+        self.assertTrue(out["diff"].endswith("diff-after-review.patch"))
+        self.assertIn("+int first;", read(run, "diff.patch"))
+        self.assertIn("+int second;", read(run, "diff-after-review.patch"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

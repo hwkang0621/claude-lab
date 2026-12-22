@@ -1,6 +1,6 @@
 # tdd-pipeline
 
-A test-first workflow for small C/C++ bug fixes and features (1 to 3 files), split into agents that only see
+A test-first workflow for small C/C++ bug fixes and features (role-split modes: 1 to 3 files), split into agents that only see
 files, with the parts that need no judgement done by hooks and scripts. Design and measurement plan:
 [SPEC-004](../../docs/specs/SPEC-004-tdd-pipeline.md).
 
@@ -37,6 +37,9 @@ behind.
 
 ## Other modes
 
+- `reviewed`: `single`, then one read-only review by an agent that sees the request, the spec and the diff but
+  not the author's design notes. If it finds something, the session fixes tests and code once more. Being
+  measured on harder cases in SPEC-004; not the default until that shows the review pays.
 - `locked`: role-split agents (designer, design-reviewer, test-writer, implementer, code-reviewer), each in a
   fresh context, with the same lock and scripts. A SubagentStop hook runs the tests when the implementer stops
   and sends failures back.
@@ -63,7 +66,7 @@ All in `scripts/`, run with `python3 -I`: `state.py` (run state, phase, diff, re
 ## Cases
 
 `cases/` holds the cases for running the pipeline for real (SPEC-004 stage 3): a self-written MTU parser and
-three fixes from public projects (iproute2, libnl), each with a task, a short spec, and a hidden test that the
+seven fixes from public projects (iproute2, libnl), each with a task, a short spec, and a hidden test that the
 run never sees. No project code is stored, only the repository URL and commit hashes. They are run with
 `claude -p` by `.github/workflows/tdd-pipeline-run.yml`, and `.github/scripts/tdd_case.py verify <case>`
 checks a case without Claude: its hidden test must fail before the real fix and pass after it.

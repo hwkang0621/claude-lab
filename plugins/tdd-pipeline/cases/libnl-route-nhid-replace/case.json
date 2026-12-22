@@ -1,0 +1,11 @@
+{
+  "title": "libnl: a replaced IPv6 route keeps its old next hops in the cache",
+  "repo": "https://github.com/thom311/libnl",
+  "parent": "1ac4b3216501574e7621618477d91b8fab13164a",
+  "fix": "655a638d4e1f74be9256a3108ae2abb84827a9ce",
+  "fix_date": "2025-12",
+  "hidden": {
+    "build": "{ make distclean || true; } >/dev/null 2>&1; { ./autogen.sh && ./configure --disable-cli --disable-static; } >/dev/null && make -j4 >/dev/null && cc -Iinclude .hidden/test_nhid.c -o .hidden/run lib/.libs/libnl-route-3.so lib/.libs/libnl-3.so",
+    "run": "LD_LIBRARY_PATH=lib/.libs MALLOC_PERTURB_=165 .hidden/run"
+  }
+}

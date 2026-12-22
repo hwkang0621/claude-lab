@@ -3,6 +3,7 @@
 
     run_tests.py red      after the tests are written, before any fix: the new tests must fail.
                           Writes red: yes|no|build-error|timeout into 03-tests.md. Exit 0 only for yes.
+                          After the final review it writes red_after_review and leaves red alone.
     run_tests.py green    after an implementation round: put back changed tests, then build and run the new
                           tests and the whole suite. Writes 05-test-result.md. Exit 0 only for pass.
     run_tests.py summary  one line from 05-test-result.md
@@ -183,7 +184,8 @@ def red(root, run, timeout):
             result = "no"
         else:
             result = classify_red(t["out"], funcs)
-    tddlib.set_front_matter_key(ensure_tests_doc(run), "red", result)
+    reviewed = os.path.exists(os.path.join(run, "06-code-review.md"))
+    tddlib.set_front_matter_key(ensure_tests_doc(run), "red_after_review" if reviewed else "red", result)
     tddlib.bump(run, "red_checks")
     logs = [s["log"] for s in r.steps]
     return (0 if result == "yes" else 1), {"red": result, "logs": logs}

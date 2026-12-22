@@ -3,7 +3,7 @@
 
 Does nothing unless a run is active. Then, by agent:
 
-- design-reviewer, code-reviewer, test-checker: these agents are read-only, so the hook saves the review they
+- design-reviewer, code-reviewer, final-reviewer, test-checker: these agents are read-only, so the hook saves the review they
   end with (front matter + short list) as 02-design-review.md, 06-code-review.md or 05-test-check.md.
   The test-checker's first run in the red phase is also kept as 05-test-check-red.md and written into
   03-tests.md as red (yes for fail, no for pass), so the subagent mode reports red like the other modes.
@@ -23,6 +23,7 @@ import tddlib  # noqa: E402
 
 REVIEW_DOCS = {"design-reviewer": ("02-design-review.md", "verdict"),
                "code-reviewer": ("06-code-review.md", "verdict"),
+               "final-reviewer": ("06-code-review.md", "verdict"),
                "test-checker": ("05-test-check.md", "status")}
 REASON_LIMIT = 3000
 

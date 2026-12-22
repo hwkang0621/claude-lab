@@ -1,0 +1,11 @@
+{
+  "title": "iproute2: flushing a route with many next hops overruns the stack",
+  "repo": "https://github.com/iproute2/iproute2",
+  "parent": "fd4574f21a4589495218db65149e81e0a7d3f7e3",
+  "fix": "5ca53249d6f801595c241cda85964cd8186383ee",
+  "fix_date": "2026-12",
+  "hidden": {
+    "build": "{ make clean || true; } >/dev/null 2>&1; ./configure >/dev/null && make -j4 SUBDIRS='lib ip' >/dev/null && cc -shared -fPIC -O1 -o .hidden/fake_kernel.so .hidden/fake_kernel.c -ldl",
+    "run": "bash .hidden/run.sh"
+  }
+}
