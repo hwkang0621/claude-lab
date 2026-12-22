@@ -140,7 +140,7 @@ class RunStateTest(unittest.TestCase):
 
     def test_mode_and_counters(self):
         with tempfile.TemporaryDirectory() as run:
-            self.assertEqual(tddlib.run_mode(run), "locked")
+            self.assertEqual(tddlib.run_mode(run), "single")
             tddlib.write_doc(os.path.join(run, "00-task.md"), {"mode": "lean"})
             self.assertEqual(tddlib.run_mode(run), "lean")
             self.assertEqual(tddlib.bump(run, "green_rounds"), 1)

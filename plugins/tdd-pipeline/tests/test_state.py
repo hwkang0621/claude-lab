@@ -39,10 +39,11 @@ class StateTest(unittest.TestCase):
     def test_start_creates_run(self):
         out = self.start("--goal", "parse_mtu accepts 1500abc", "--test", "make test")
         run = out["run_dir"]
-        self.assertEqual(out["mode"], "locked")
+        # ADR 0012: one context with the test lock is the default.
+        self.assertEqual(out["mode"], "single")
         self.assertEqual(tddlib.current_run(self.root), os.path.join(self.root, run))
         task = tddlib.read_doc(os.path.join(self.root, run, "00-task.md"))
-        self.assertEqual(task["mode"], "locked")
+        self.assertEqual(task["mode"], "single")
         self.assertEqual(task["test_command"], "make test")
         self.assertEqual(task["spec_dir"], "specs")
         self.assertIn("parse_mtu accepts 1500abc", read(self.root, run + "/00-task.md"))
@@ -67,7 +68,7 @@ class StateTest(unittest.TestCase):
         self.assertNotEqual(a, b)
 
     def test_phase_and_finish(self):
-        run = os.path.join(self.root, self.start("--goal", "x")["run_dir"])
+        run = os.path.join(self.root, self.start("--goal", "x", "--mode", "locked")["run_dir"])
         r = run_script("state.py", ["phase", "implement"], root=self.root)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(tddlib.read_phase(run), "implement")

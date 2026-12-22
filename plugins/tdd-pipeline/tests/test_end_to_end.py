@@ -86,7 +86,7 @@ class EndToEndTest(unittest.TestCase):
         return self.script(name, stdin=data)
 
     def test_locked_run(self):
-        out = json.loads(self.script("state.py", "start", "--goal", "parse_mtu accepts 1500abc").stdout)
+        out = json.loads(self.script("state.py", "start", "--goal", "parse_mtu accepts 1500abc", "--mode", "locked").stdout)
         run = os.path.join(self.root, out["run_dir"])
         self.assertEqual(out["mode"], "locked")
 
