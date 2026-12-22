@@ -38,8 +38,10 @@ behind.
 ## Other modes
 
 - `reviewed`: `single`, then one read-only review by an agent that sees the request, the spec and the diff but
-  not the author's design notes. If it finds something, the session fixes tests and code once more. Being
-  measured on harder cases in SPEC-004; not the default until that shows the review pays.
+  not the author's design notes. If it finds something, the session fixes tests and code once more. On four
+  harder cases it caught two real errors that the locked tests let through and missed the same two in the other
+  repeat ([ADR 0013](../../docs/adr/0013-tdd-pipeline-final-review.md)). Use it for changes that are costly to
+  get wrong; "ready" is not proof.
 - `locked`: role-split agents (designer, design-reviewer, test-writer, implementer, code-reviewer), each in a
   fresh context, with the same lock and scripts. A SubagentStop hook runs the tests when the implementer stops
   and sends failures back.

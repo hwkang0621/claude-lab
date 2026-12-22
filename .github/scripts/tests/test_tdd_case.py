@@ -102,6 +102,7 @@ class MtuCase(unittest.TestCase):
     def test_rebuild_gives_the_parent_with_the_patch(self):
         t.rebuild(MTU, os.path.join(MTU, "fix.patch"), self.work)
         self.assertEqual(t.hidden(MTU, self.work, keep=os.path.join(self.tmp.name, "h"))[0], "pass")
+        self.assertEqual(t.changes(self.work, self.work)[0], [])
         empty = os.path.join(self.tmp.name, "empty.patch")
         write(empty, "")
         other = os.path.join(self.tmp.name, "other")
@@ -170,6 +171,13 @@ class Report(unittest.TestCase):
         md = t.report_md(s, "mtu-trailing-chars", "locked")
         self.assertIn("| cost | $1.23 |", md)
         self.assertIn("| TDD RESULT | %s |" % line, md)
+
+    def test_turns_and_time_add_up_over_several_results(self):
+        first = {"type": "result", "num_turns": 9, "duration_ms": 60000, "total_cost_usd": 0.2, "result": "waiting"}
+        last = {"type": "result", "num_turns": 2, "duration_ms": 11000, "total_cost_usd": 0.43,
+                "result": "TDD RESULT status=pass red=yes"}
+        s = t.summarize([first, last])
+        self.assertEqual((s["turns"], s["duration_s"], s["cost_usd"]), (11, 71, 0.43))
 
     def test_run_that_never_finished(self):
         s = t.summarize(t.read_stream(self.stream([{"type": "system"}])))

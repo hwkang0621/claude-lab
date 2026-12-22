@@ -125,6 +125,9 @@ def rebuild(case_dir, patch, work):
         raise CaseError("no patch file: %s" % patch)
     if os.path.getsize(path):
         git(work, "apply", "--whitespace=nowarn", path)
+        # Committed, so `changes` against this folder shows only what came after the patch.
+        git(work, "add", "-A")
+        git(work, "commit", "-q", "-m", "state before the review")
 
 
 def ignore_top(src_root):
@@ -268,11 +271,16 @@ def read_stream(path):
 
 
 def summarize(events):
+    # A run that waits for a background agent ends its turn and starts another, so there can be several
+    # result events. Cost and tokens in the last one cover the whole run; turns and time do not, so add those.
     result = None
+    turns = duration = 0
     agents = []
     for ev in events:
         if ev.get("type") == "result":
             result = ev
+            turns += int(ev.get("num_turns") or 0)
+            duration += float(ev.get("duration_ms") or 0)
         if ev.get("type") == "assistant":
             for block in (ev.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in ("Agent", "Task"):
@@ -286,8 +294,8 @@ def summarize(events):
     s["subtype"] = result.get("subtype", "")
     s["is_error"] = bool(result.get("is_error"))
     s["cost_usd"] = float(result.get("total_cost_usd") or 0)
-    s["turns"] = int(result.get("num_turns") or 0)
-    s["duration_s"] = round(float(result.get("duration_ms") or 0) / 1000)
+    s["turns"] = turns
+    s["duration_s"] = round(duration / 1000)
     s["permission_denials"] = len(result.get("permission_denials") or [])
     tokens = {}
     for model, u in (result.get("modelUsage") or {}).items():
