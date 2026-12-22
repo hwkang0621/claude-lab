@@ -1,6 +1,6 @@
 # SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버
 
-- 상태: 확정 (1단계 구현 중)
+- 상태: 확정 (1단계 구현됨, dev-docs 0.1.3. 1단계 완료 기준 가운데 개발 PC의 실제 색인에서 손으로 10개 확인하는 것만 남음. 2·3단계는 시작 전)
 - 날짜: 2026-12-14, 고침 2026-12-15, 2026-12-19(주석 없는 함수)
 - 승인: 방향은 사용자 동의(RAG를 MCP 서버로, BM25부터 단계적으로). 2026-12-15 사용자가 "uv로 시작해"로 1단계 착수와 결정 1(가)를 골랐어요. 아래 고친 내용은 1단계 PR 병합으로 확정해요.
 - 관련: [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0007](../adr/0007-mcp-server-uv-script.md)
@@ -9,7 +9,7 @@
 Claude Code가 libnl, netlink, GLib/GIO, 커널 networking 문서, man 페이지를 기억에 기대지 않고 원문에서 찾게 해요. 검색은 RAG로 만들고, Claude Code에는 MCP 도구로 내놓아요. 단계를 나눠 BM25, 임베딩, hybrid를 직접 비교하며 RAG를 배워요.
 
 ## 범위
-- **포함:** 로컬 문서 색인 만들기, 검색, 문서 조각 읽기, MCP stdio 서버, plugin 배포(`.mcp.json`), 검색 품질 평가, 기존 리뷰 skill에서 선택적으로 쓰기.
+- **포함:** 로컬 문서 색인 만들기, 검색, 문서 조각 읽기, MCP stdio 서버, plugin 배포(`.mcp.json`), 검색 품질 평가. 기존 리뷰 skill과의 연결은 c-daemon-review를 내려서 빠졌어요([ADR 0010](../adr/0010-plugin-ablation-results.md)).
 - **제외:** 웹 검색, 공개되지 않은 문서, 코드베이스 색인(codegraph류는 나중 후보), 원격 서버 배포, 문서 내용의 요약·생성(도구는 원문 조각만 돌려줘요).
 
 ## 코퍼스(1단계)

@@ -1,7 +1,7 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 확정 (PR #32 병합으로 승인), 1·2·3단계 끝, 4단계 1·2차 끝(결정은 ADR 0012), 3차 끝(독립 리뷰, 구성 6. 결정은 ADR 0013)
-- 날짜: 2026-12-21
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.3.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md)와 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
 
@@ -26,7 +26,7 @@ ADR 0010에서 지식을 담은 skill은 지금 모델에 더하는 것이 거�
 | 1 | agent 하나, 한 문맥 | plugin 없이 agent 하나가 같은 과제를 처리 | 기준선. 모든 구성이 이것보다 나아야 의미가 있어요 |
 | 2 | 한 문맥, 테스트 먼저 고정 | agent 하나가 테스트를 먼저 쓰고, 스크립트가 실패(red)를 확인한 뒤 hook으로 테스트를 고정, 이어서 구현 | 문맥은 나누지 않고 순서와 hook만 더해요 |
 | 3 | subagent로 나눔 | 설계·분석 → 설계 리뷰 → 개발 agent를 subagent로 따로 불러 테스트 작성 → Haiku tester가 red 확인 → 개발 agent를 다시 불러 구현 → Haiku tester가 통과 확인 → 코드 리뷰 | 역할마다 새 문맥이에요. 흔히 쓰는 모양이라 이 구성이 효과적인지가 측정의 출발점이에요 |
-| 4 | 3에서 틈 막기(plugin 기본) | 3과 같은 순서에, 구현 단계의 테스트 수정을 hook으로 막고, tester를 스크립트로 바꾸고, agent 사이에는 파일로만 넘겨요 | 아래 "3번 구성의 틈" 두 가지를 막아요 |
+| 4 | 3에서 틈 막기(0.1.x의 기본, 지금 기본은 2번) | 3과 같은 순서에, 구현 단계의 테스트 수정을 hook으로 막고, tester를 스크립트로 바꾸고, agent 사이에는 파일로만 넘겨요 | 아래 "3번 구성의 틈" 두 가지를 막아요 |
 | 5 | 4에서 리뷰어 빼기 | 설계·분석 → 테스트 작성 → 구현 → 테스트 실행 스크립트 | 설계 리뷰어와 코드 리뷰어가 실제로 버그를 더 잡는지 봐요 |
 | 6 | 2에 독립 리뷰 더하기 | 2와 같은 순서로 끝낸 뒤, 구현 과정을 못 본 리뷰어 하나가 요청·spec과 코드·테스트를 대조하고, 지적이 있으면 한 번 고쳐요 | 2번이 놓친 것을 마지막 리뷰가 잡는지 봐요(3차에서 더함) |
 
@@ -139,7 +139,7 @@ plugins/tdd-pipeline/
   scripts/snapshot_tests.py
   scripts/guard_tests.py
   tests/test_*.py
-  evals/
+  cases/                        # 실제로 돌려 보는 케이스와 숨은 테스트(3단계)
 ```
 - 이름은 `tdd-pipeline`이에요(kebab-case, `claude-`로 시작하지 않음).
 - 구성은 같은 plugin의 모드로 둬요. `single`(2번, 0.2.0부터 기본), `reviewed`(6번, 0.3.0에 더함), `subagent`(3번), `locked`(4번, 0.1.x의 기본), `lean`(5번)이에요. 1번은 plugin을 끈 상태예요. 4단계 측정 뒤 기본을 `single`로 바꿨고, 나머지는 이름으로 고르는 선택지로 남겼어요(ADR 0012). eval에서는 케이스의 scaffold가 작업 폴더에 `.tdd/mode`를 써서 모드를 고르고, 모드마다 eval 폴더를 따로 둬서 `--eval-dir`로 골라 돌려요. scaffold가 작업 폴더에서 돈다는 것은 1단계에서 확인했어요.
@@ -206,10 +206,10 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 |---|---|---|
 | 0 | 이 spec 확정 | 결정 필요에 답, PR 병합 |
 | 1 | 확인 실험: 작은 시험 plugin으로 hook 입력의 agent 구분, plugin agent의 hooks·`model:`와 `--model`의 관계, subagent 비용이 `costUsd`에 들어가는지, `--keep-temp` 작업 폴더 위치, scaffold에서 네트워크로 받기 | 확인한 내용을 이 spec에 적음(수동 실행 1회, 1달러 안팎). 2026-12-21 끝남: 실행 3회, 약 0.18달러 |
-| 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드, `spec_trace.py` 포함), 스크립트 단위 테스트, Claude 없는 전체 흐름 테스트, ADR 0003 예외 ADR | CI 통과(eval 케이스는 3단계로 옮김, 아래 "2단계 구현에서 정한 것") |
+| 2 | `tdd-pipeline` 구현(4번 기본, 2·3·5번 모드, `spec_trace.py` 포함), 스크립트 단위 테스트, Claude 없는 전체 흐름 테스트, ADR 0003 예외 ADR | CI 통과(eval 케이스는 3단계로 옮김, 아래 "2단계 구현에서 정한 것"). 끝남: PR #35 병합 |
 | 3 | `claude -p`로 파이프라인을 돌리는 수동 workflow, 직접 쓴 케이스 1개(`mtu_project.sh`)와 공개 프로젝트 케이스 2개, 숨은 테스트 실행 스크립트 | 직접 쓴 케이스에서 결과 줄이 `status=pass red=yes`, 각 숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과(Claude 없이 확인). 2026-12-21 끝남: 실행 1회 0.26달러 |
-| 4 | 시범 측정: 1차(1, 3, 4번), 결과를 본 뒤 2차(2, 5번) | 측정 기록 표 |
-| 5 | 결정 | 새 ADR 채택 |
+| 4 | 시범 측정: 1차(1, 3, 4번), 결과를 본 뒤 2차(2, 5번) | 측정 기록 표. 2026-12-22 끝남: 1차(1, 3, 4번), 2차(2번과 spec 변경 케이스), 3차(6번). 5번은 재지 않음 |
+| 5 | 결정 | 새 ADR 채택. 2026-12-22 끝남: ADR 0012, 0013 |
 
 ## 평가
 - **Claude 없이:** 스크립트 단위 테스트(해시 비교와 되돌리기, 실패 출력 자르기, hook의 막기 판정, 앞머리 읽기, spec diff에서 바뀐 ID와 그 ID가 붙은 테스트 찾기). 케이스 검증(숨은 테스트가 부모 커밋에서 실패하고 수정 커밋에서 통과)도 Claude 없이 CI에서 해요.
