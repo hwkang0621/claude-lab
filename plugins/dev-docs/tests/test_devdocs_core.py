@@ -45,6 +45,7 @@ class TokenizeTest(unittest.TestCase):
     def test_names_of(self):
         self.assertEqual(bm25.names_of("man:waitpid.2#ERRORS", "waitpid.2"), {"errors", "waitpid"})
         self.assertEqual(bm25.names_of("gir:Gio-2.0#g_dbus_proxy_call-2", "Gio-2.0"), {"g_dbus_proxy_call"})
+        self.assertEqual(bm25.names_of("man:waitpid.2#ERRORS~3", "waitpid.2"), {"errors", "waitpid"})
 
 
 class ConfigTest(unittest.TestCase):
@@ -226,6 +227,73 @@ int long_one(void)
         self.assertEqual({c.kind for d, c in chunks.items() if d != flush.doc_id}, {"doc"})
         off = config.Source(name="libnl", type="cdoc", paths=src.paths, undocumented=False)
         self.assertEqual({c.kind for c in sources.read_cdoc(off)}, {"doc"})
+
+
+class SplitTest(unittest.TestCase):
+    """Long man page sections and rst headings become parts that get_doc can return whole."""
+
+    FILLER = "Filler words about nothing in particular. " * 12  # about 500 characters
+
+    def test_short_text_is_kept_whole(self):
+        self.assertEqual(sources.split_text("one\n\ntwo", 100), ["one\n\ntwo"])
+
+    def test_no_text_is_lost_and_parts_fit(self):
+        text = "\n\n".join(f"PR_OPT_{i}\n{self.FILLER}" for i in range(40))
+        parts = sources.split_text(text, 3000)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(p) <= 3000 for p in parts))
+        self.assertEqual("\n\n".join(parts), text)
+
+    def test_item_stays_with_its_tag(self):
+        # An option of two paragraphs that crosses the limit moves to the next part as a whole.
+        text = "\n\n".join(["PR_ONE\n" + "a" * 1500, "PR_TWO\n" + "b" * 1000, "still about PR_TWO " + "c" * 900])
+        parts = sources.split_text(text, 3000)
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(parts[1].startswith("PR_TWO\n"))
+        self.assertIn("still about PR_TWO", parts[1])
+
+    def test_rst_item_stays_with_its_indented_body(self):
+        text = "\n\n".join(["opt_one - INTEGER\n\t" + "a" * 1500, "opt_two - INTEGER\n\t" + "b" * 1000,
+                            "\tDefault: 0 " + "c" * 900])
+        parts = sources.split_text(text, 3000)
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(parts[1].startswith("opt_two - INTEGER"))
+
+    def test_one_huge_paragraph(self):
+        lines = "\n".join("line %d" % i for i in range(2000))
+        parts = sources.split_text(lines, 3000)
+        self.assertTrue(all(len(p) <= 3000 for p in parts))
+        self.assertEqual("\n".join(parts), lines)
+        self.assertEqual("".join(sources.split_text("x" * 7000, 3000)), "x" * 7000)
+
+    def test_end_of_long_section_is_searchable_and_readable(self):
+        # As in prctl(2): the answer sits far past get_doc's 20,000 character cap.
+        with tempfile.TemporaryDirectory() as tmp:
+            man2 = os.path.join(tmp, "man", "man2")
+            os.makedirs(man2)
+            items = "".join(f".TP\n.B FROB_SET_OPT{i}\n{self.FILLER}\n" for i in range(60))
+            with open(os.path.join(man2, "longctl.2"), "w", encoding="utf-8") as fh:
+                fh.write(".TH LONGCTL 2\n.SH NAME\nlongctl \\- many options\n.SH DESCRIPTION\n" + items
+                         + ".TP\n.B FROB_SET_LASTWORD\nThe setting is cleared for the child of a fork.\n"
+                           ".SH ERRORS\nNone.\n")
+            src = config.Source(name="man", type="man", paths=[os.path.join(tmp, "man")], sections=["2"])
+            index = os.path.join(tmp, "index")
+            store.build([src], index, log=lambda s: None)
+            svc = Service(index)
+            top = svc.search_docs("FROB_SET_LASTWORD")["results"][0]["doc_id"]
+            self.assertRegex(top, r"^man:longctl\.2#DESCRIPTION~\d+$")
+            doc = svc.get_doc(top)
+            self.assertFalse(doc["truncated"])
+            self.assertIn("cleared for the child of a fork", doc["text"])
+            self.assertEqual(doc["next"], "man:longctl.2#ERRORS")
+            # The first part keeps the plain id, so older ids still work, and parts are linked in order.
+            first = svc.get_doc("man:longctl.2#DESCRIPTION")
+            self.assertEqual(first["next"], "man:longctl.2#DESCRIPTION~2")
+            # A query whose expected id is the section counts a hit on any of its parts.
+            report = evaluate(svc, [{"id": "q", "query": "FROB_SET_LASTWORD", "kind": "identifier",
+                                     "relevant": ["man:longctl.2#DESCRIPTION"]}])
+            self.assertEqual(report["queries"][0]["rank"], 1)
+            svc.index.close()
 
 
 class IndexTest(unittest.TestCase):
