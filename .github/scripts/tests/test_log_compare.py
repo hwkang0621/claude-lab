@@ -79,6 +79,11 @@ class GradeTest(unittest.TestCase):
                 self.assertEqual(lc.grade(c, c["good"], "")[0], 1.0, c["id"])
                 self.assertLess(lc.grade(c, c["wrong"], "")[0], 0.5, c["id"])
 
+    def test_both_korean_words_for_a_domain_transition(self):
+        dnsmasq = CASES["s3-boot-causes"]["grade"]["expect"][1]
+        self.assertEqual(lc.match_line(dnsmasq, "dnsmasq 53 bind | 전용 도메인으로 전이하지 않음 | 도메인 전이 추가"), "right")
+        self.assertEqual(lc.match_line(dnsmasq, "dnsmasq 53 bind | 포트 권한 없음 | allow 추가"), "about")
+
     def test_task_rows(self):
         c = CASES["y1-four-recipes"]
         table = ("recipe\ttask\t근본 원인\n"
