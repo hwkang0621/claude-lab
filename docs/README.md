@@ -15,9 +15,9 @@
 
 ## 목록
 ### Specs
-- [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (확정, 1단계 구현됨. 개발 PC의 실제 색인에서 손으로 확인하는 것만 남음)
+- [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (확정, 1단계 구현됨. 2·3단계는 만들지 않는 것으로 제안, ADR 0014)
 - [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨)
-- [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010. dev-docs와 grep 비교는 방법을 정했고 측정이 남음)
+- [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014)
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013)
 
 ### ADR
@@ -34,5 +34,6 @@
 - [0011 tdd-pipeline은 agent, hook, 스크립트를 한 plugin에 둔다 (ADR 0003 예외)](adr/0011-tdd-pipeline-one-plugin.md) (채택)
 - [0012 tdd-pipeline 측정 결과: 작은 버그는 agent 하나, TDD가 필요하면 agent 하나에 테스트 잠금](adr/0012-tdd-pipeline-measurement-results.md) (채택)
 - [0013 마지막 독립 리뷰는 기본이 아니라 틀리면 비싼 변경에 고르는 선택지로 둔다](adr/0013-tdd-pipeline-final-review.md) (채택)
+- [0014 dev-docs의 임베딩 단계는 만들지 않는다: grep이 같은 답을 더 싸게 찾는다](adr/0014-dev-docs-vs-grep.md) (제안)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
