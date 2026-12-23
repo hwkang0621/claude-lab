@@ -19,7 +19,7 @@
 - [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨)
 - [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014, 큰 로그 비교는 ADR 0015)
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013)
-- [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (초안)
+- [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (확정, 3단계까지 구현)
 
 ### ADR
 - [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
@@ -37,5 +37,6 @@
 - [0013 마지막 독립 리뷰는 기본이 아니라 틀리면 비싼 변경에 고르는 선택지로 둔다](adr/0013-tdd-pipeline-final-review.md) (채택)
 - [0014 dev-docs를 내리고 개발 문서는 grep으로 확인한다](adr/0014-dev-docs-vs-grep.md) (채택)
 - [0015 selinux-tools와 yocto-tools를 내리고 로그는 기본 도구로 본다](adr/0015-large-log-parsers.md) (채택)
+- [0016 net-verify의 보드 스크립트는 `sh`로 쓰고, 나머지는 Python으로 쓴다 (ADR 0003 예외)](adr/0016-net-verify-board-script-in-sh.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.

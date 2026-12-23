@@ -13,6 +13,7 @@ Keep everything generic: no proprietary code, names or documents.
 - `plugins/tdd-pipeline/cases/<case>/`: real-run cases with a hidden test, run by `tdd-pipeline-run.yml` instead of
   `claude plugin eval` (its sandbox can't build). For public projects store only the repo URL and commit hashes, not their code.
 - `plugins/<name>/tests/test_*.py`: stdlib-only unit tests for plugin scripts; CI runs them with `python3 -I`.
+- `plugins/net-verify/tests/board/`: tests that need root and a real `adbd`; `net-verify-test.yml` runs them, not `validate.yml`.
 - Weekly digests and their workflow live in the private repo `hwkang0621/tech-research`, which installs
   `tech-digest` from this marketplace. Don't add `reports/` or a digest workflow here.
 - `docs/specs/`: design specs (`SPEC-NNN-*.md`); `docs/adr/`: decision records (`NNNN-*.md`). Index in `docs/README.md`.
