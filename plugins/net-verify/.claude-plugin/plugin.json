@@ -1,7 +1,7 @@
 {
   "name": "net-verify",
   "displayName": "Net Verify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "net-state: reads an embedded Linux board's routes, policy rules, firewall, tc, rmnet and CLAT state over adb. A small gate on the PC that holds the board lets only fixed read-only names through",
   "author": {
     "name": "hwkang0621"
