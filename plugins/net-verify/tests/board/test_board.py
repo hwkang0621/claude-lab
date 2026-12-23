@@ -108,6 +108,7 @@ class BoardCase(unittest.TestCase):
 
     number = 0
     tools = None  # None: this machine's programs. Otherwise a function that fills a folder used as /usr/bin and sbin.
+    gate_config = ""
     processes = ()
 
     @classmethod
@@ -183,8 +184,11 @@ class BoardCase(unittest.TestCase):
         adb("start-server")
         wait_for(lambda: adb("connect", cls.serial, check=False).startswith(("connected", "already")), "adb connect")
         wait_for(lambda: cls.serial + "\tdevice" in adb("devices"), "the board in adb devices")
+        config = os.path.join(WORK, "gate%d.conf" % cls.number)
+        with open(config, "w", encoding="utf-8") as handle:
+            handle.write(cls.gate_config)
         cls.gate = cls.spawn(sys.executable, "-I", TOOL, "gate", "--serial", cls.serial, "--port", str(GATE_PORT),
-                             "--adb", "127.0.0.1:%d" % ADB_PORT)
+                             "--adb", "127.0.0.1:%d" % ADB_PORT, "--config", config)
         wait_for(lambda: port_open(GATE_PORT), "the gate")
         cls.open_tunnel()
 
@@ -416,6 +420,94 @@ class FullBoard(BoardCase):
         code, out = self.read("bpf")
         self.assertEqual(code, 0, out)
         self.assertRegex(out, r"(?m)^xdp:$")
+
+
+class MaskedBoard(BoardCase):
+    """mask=on. The "public" addresses are from the benchmark range 198.18.0.0/15 and the documentation range 3fff::/20."""
+
+    number = 4
+    gate_config = "mask=on\n"
+    MAC = "0c:5b:8f:27:9a:64"
+
+    @classmethod
+    def furnish(cls):
+        cls.made = set()
+
+        def attempt(what, *command, **options):
+            """Set one thing up; a kernel without it is noted, and CI fails on that in the test."""
+            done = subprocess.run(["ip", "netns", "exec", cls.ns, *command], stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, encoding="utf-8", timeout=60, **options)
+            if done.returncode == 0:
+                cls.made.add(what)
+            else:
+                print("not set up:", what, done.stdout.strip(), file=sys.stderr)
+        cls.board("ip", "link", "add", "modem0", "type", "veth", "peer", "name", "enx0c5b8f279a64")
+        cls.board("ip", "link", "set", "modem0", "address", cls.MAC, "up")
+        cls.board("ip", "link", "set", "enx0c5b8f279a64", "up")
+        cls.board("ip", "addr", "add", "198.19.200.6/30", "dev", "modem0")
+        cls.board("ip", "route", "add", "default", "via", "198.19.200.5", "dev", "modem0", "table", "1002")
+        cls.board("ip", "route", "add", "198.19.0.0/16", "dev", "modem0")
+        cls.board("ip", "rule", "add", "from", "198.19.200.6", "lookup", "1002", "pref", "13000")
+        cls.board("iptables", "-A", "OUTPUT", "-d", "198.19.201.9", "-j", "DROP")
+        cls.board("iptables", "-A", "INPUT", "-m", "mac", "--mac-source", cls.MAC, "-j", "DROP")
+        attempt("iptables u32", "iptables", "-A", "OUTPUT", "-m", "u32", "--u32", "12&0xffffffff=0xc613c807", "-j", "DROP")
+        cls.board("nft", "-f", "-", input="""table ip made_up {
+ set some { type ipv4_addr; flags interval; elements = { 198.19.202.1-198.19.202.9, 198.19.203.0/24 }; }
+ chain first { type filter hook output priority 0;
+  ip saddr @some counter drop
+  @th,64,32 0xc613c807 counter drop
+ }
+ chain second { type filter hook input priority 0; ether saddr 0c:5b:8f:27:9a:64 counter drop; }
+}
+""")
+        if os.path.exists("/proc/net/if_inet6"):
+            attempt("IPv6", "ip", "-6", "addr", "add", "3fff:fa5:1:2:e5b:8fff:fe27:9a64/64", "dev", "modem0", "nodad")
+            attempt("IPv6 route", "ip", "-6", "route", "add", "3fff:fa5:64::/96", "via", "3fff:fa5:1:2::1", "dev", "modem0")
+            attempt("NAT64", "ip", "-6", "route", "add", "64:ff9b::198.19.200.7", "dev", "modem0")
+        attempt("bridge", "ip", "link", "add", "br0", "address", cls.MAC, "type", "bridge")
+        attempt("tunnel", "ip", "link", "add", "gre9", "type", "gre", "local", "198.19.200.6", "remote", "198.19.201.9")
+        attempt("tc", "tc", "qdisc", "add", "dev", "modem0", "root", "handle", "1:", "prio")
+        add = ("tc", "filter", "add", "dev", "modem0", "parent", "1:", "protocol")
+        attempt("tc u32", *add, "ip", "prio", "1", "u32", "match", "ip", "dst", "198.19.201.9/32", "flowid", "1:1")
+        attempt("tc u32 IPv6", *add, "ipv6", "prio", "2", "u32", "match", "ip6", "dst", "3fff:fa5::1/128", "flowid", "1:1")
+        attempt("tc flower", *add, "ip", "prio", "3", "flower", "dst_mac", cls.MAC, "dst_ip", "198.19.0.0/16",
+                "action", "pedit", "ex", "munge", "ip", "dst", "set", "198.19.201.9")
+
+    def test_net_017_nothing_public_is_left(self):
+        plain = "\n".join(self.board(*command.split(), check=False) for command in (
+            "ip -d link", "ip addr", "ip route show table all", "ip -6 route show table all", "nft list ruleset",
+            "iptables-save", "tc filter show dev modem0"))
+        public = ("198.19.", "3fff:fa5", "c613", "3fff0fa5", "5b:8f", "5b8f", "e5b:8fff", "9a64")
+        # What was set up is there in plain, each in its own notation.
+        for what, text in (("IPv6", "3fff:fa5"), ("IPv6", "e5b:8fff"), ("NAT64", "64:ff9b::c613:c807"), ("tc u32", "match c613c909/"),
+                           ("tc u32 IPv6", "match 3fff0fa5/"), ("tc flower", "val c613c909"), ("iptables u32", "0xc613c807")):
+            if what in self.made:
+                self.assertIn(text, plain)
+        for text in ("198.19.", "@th,64,32 0xc613c807", "0c:5b:8f:27:9a:64", "enx0c5b8f279a64"):
+            self.assertIn(text, plain)
+        code, out = self.read("all")
+        self.assertIn(code, (0, 1), out)
+        self.assertTrue(out.startswith("[masked] "), out[:200])
+        self.assertRegex(out, r"## end rc=\d\n$")
+        for text in public:
+            self.assertNotIn(text, out)
+        macs = {mac for mac in re.findall(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", plain) if not int(mac[:2], 16) & 1}
+        self.assertGreater(len(macs), 2)
+        for mac in macs - {"00:00:00:00:00:00"}:
+            self.assertNotIn(mac, out)
+        for what in ("iptables u32", "IPv6", "IPv6 route", "NAT64", "bridge", "tunnel", "tc", "tc u32", "tc u32 IPv6", "tc flower"):
+            with self.subTest(what=what):
+                need(self, what in self.made, what)
+
+    def test_net_017_the_path_can_still_be_followed(self):
+        code, out = self.read("addr", "rule", "route", "nft")
+        self.assertIn(code, (0, 1), out)
+        own = re.search(r"inet (\S+)\.6/30 .*modem0", section(out, "addr")).group(1)
+        self.assertIn("from %s.6 lookup 1002" % own, section(out, "rule"))
+        self.assertIn("default via %s.5 dev modem0 table 1002" % own, section(out, "route"))
+        self.assertRegex(section(out, "route"), r"(?m)^masked-net-1/16 dev modem0")
+        self.assertIn(self.address, section(out, "addr"))  # private
+        self.assertEqual(self.read("addr")[1].count(own), section(out, "addr").count(own))
 
 
 class EmptyBoard(BoardCase):
