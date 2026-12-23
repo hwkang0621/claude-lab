@@ -19,6 +19,7 @@
 - [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨)
 - [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014, 큰 로그 비교는 ADR 0015)
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013)
+- [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (초안)
 
 ### ADR
 - [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
