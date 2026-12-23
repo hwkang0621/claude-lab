@@ -1,9 +1,9 @@
 # SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구
 
-- 상태: 초안
+- 상태: 확정
 - 날짜: 2026-12-23
-- 승인: 2026-12-23 사용자가 초안 작성을 골랐어요("SPEC-005 PR 올리기"). 내용은 "결정 필요"에 답하고 이 PR을 병합하면 확정해요.
-- 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0014](../adr/0014-dev-docs-vs-grep.md), [ADR 0015](../adr/0015-large-log-parsers.md)
+- 승인: 2026-12-23 사용자가 초안 작성을 골랐어요("SPEC-005 PR 올리기"). 같은 날 PR #48을 병합해 확정했고, "결정"의 세 가지는 추천대로 정했어요.
+- 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0014](../adr/0014-dev-docs-vs-grep.md), [ADR 0015](../adr/0015-large-log-parsers.md), [ADR 0016](../adr/0016-net-verify-board-script-in-sh.md)
 
 ## 목표
 Claude Code가 임베디드 Linux 보드의 라우팅, 정책 규칙, 방화벽, tc, rmnet, clat 상태를 adb로 직접 읽게 해요. Claude Code는 Linux 서버에서 돌고, 보드는 다른 PC에 USB로 붙어 있는 경우를 기본으로 봐요.
@@ -45,6 +45,7 @@ ssh -N -o ExitOnForwardFailure=yes -R /home/<계정>/.net-state/board.sock:127.0
 # 서버에서 Claude가
 python3 net_state.py read rule route
 ```
+`read`는 `~/.net-state/board.sock`에 붙어요. 다른 곳이면 `--gate <경로나 호스트:포트>`나 환경 변수 `NET_STATE_GATE`로 정해요.
 
 ### adb 포트를 바로 잇지 않는 이유
 `ssh -R 5037:127.0.0.1:5037`로 adb 서버를 통째로 잇는 방법이 흔하지만 쓰지 않아요. Linux에서 실제 `adbd` 34.0.5를 보드 대신 띄우고, gate는 시험용으로 짧게 만들어 확인한 결과예요. 버전 차이만 가짜 adb 서버로 확인했어요.
@@ -77,6 +78,8 @@ python3 net_state.py read rule route
 
 - 인터페이스 이름은 보드의 `/sys/class/net`에서 읽어요. 부르는 쪽이 보낸 글자는 명령에 들어가지 않아요.
 - 자세한 옵션(`-d`, `-s`)이 실패하면 옵션을 빼고 한 번 더 돌려요. BusyBox 1.36.1의 `ip`와 `tc`는 두 옵션을 받지 않는 것을 확인했어요.
+- 도구는 전체 경로로 불러요. 어떤 BusyBox `sh`는 iproute2가 깔려 있어도 이름만 부르면 자기 `ip`를 돌려서, 자세한 내용이 조용히 빠지는 것을 확인했어요.
+- `tc`의 class와 filter가 비어 있는 인터페이스는 `[empty] tc class on: ...`처럼 한 줄에 모아요. ingress와 egress filter는 그 자리가 있는 인터페이스에서만 물어봐요.
 
 ### 출력
 사람과 Claude가 같이 읽는 텍스트예요. 같은 상태를 JSON으로 받으면 바이트 기준 약 2.5배, `nft`는 3.3배 길어서 첫 판에는 JSON을 넣지 않아요.
@@ -98,7 +101,7 @@ $ nft list ruleset
 | `[missing] <도구>` | 보드에 도구가 없음. 상태는 모름 |
 | `[denied]` | 권한이 없음. 상태는 모름 |
 | `[failed rc=N]` | 명령이 실패함. 오류 첫 줄을 같이 적음 |
-| `[basic]` | 자세한 옵션을 빼고 읽음 |
+| `[basic]` | 자세한 옵션을 빼고 읽음. 그 위에 실제로 돌린 명령을 적음 |
 | `[truncated N]` | 명령 하나의 출력이 2,000줄을 넘어 N줄을 뺌 |
 | `## end rc=N` | 여기까지 다 왔음. 이 줄이 없으면 출력이 잘린 것 |
 
@@ -122,9 +125,9 @@ clat_procs=clatd tayga
 bpf_maps=
 mask=off
 ```
-모르는 이름, 허용하지 않은 글자, `/sys/fs/bpf/` 밖의 map 경로가 있으면 gate가 켜지지 않아요.
+모르는 이름, 허용하지 않은 글자, `/sys/fs/bpf/` 밖의 map 경로가 있으면 gate가 켜지지 않아요(종료 코드 2).
 
-`mask=on`이면 공인 주소와 MAC을 예제 값으로 바꿔서 내보내요. 같은 주소는 같은 값이 되어 경로를 따라갈 수 있어요. 사설 주소, link-local, `192.0.0.0/29`, `64:ff9b::/96`은 그대로 둬요. 기본은 꺼 둬요.
+`mask=on`이면 공인 주소와 MAC을 예제 값으로 바꿔서 내보내요. 같은 주소는 같은 값이 되어 경로를 따라갈 수 있어요. 사설 주소, link-local, `192.0.0.0/29`, `64:ff9b::/96`은 그대로 둬요. 기본은 꺼 둬요. 4단계에서 만들기 전까지는 `mask=on`이면 gate가 켜지지 않아요.
 
 ## 읽기 전용을 지키는 법
 1. **gate의 위치:** Claude가 손댈 수 없는 PC에서 돌아요. Claude가 서버에서 무엇을 하든 터널 너머로는 이름만 보낼 수 있어요.
@@ -138,7 +141,7 @@ mask=off
 - 읽기 명령도 `nf_tables` 같은 커널 모듈을 올릴 수 있어요. 설정은 바뀌지 않지만 보드가 완전히 그대로인 것은 아니에요.
 
 ### 보드가 붙은 PC에서 Python을 못 쓸 때
-gate를 서버에서 켜고 adb 포트를 Unix socket으로 이어요(`gate --adb <socket>`). 이름 검사와 끝 표시는 그대로지만, **막는 힘은 약해요.** socket에 닿는 계정은 보드에서 무엇이든 할 수 있어서, Claude와 다른 계정이 socket을 갖고 있을 때만 막혀요. 계정을 나누지 못하면 실수만 줄여 줘요.
+gate를 서버에서 켜고 adb 포트를 Unix socket으로 이어요(`gate --adb <adb socket> --socket <read가 붙을 socket>`). 이름 검사와 끝 표시는 그대로지만, **막는 힘은 약해요.** socket에 닿는 계정은 보드에서 무엇이든 할 수 있어서, Claude와 다른 계정이 socket을 갖고 있을 때만 막혀요. 계정을 나누지 못하면 실수만 줄여 줘요.
 
 ## adb에서 정해 둘 것
 - **adb 서버와 직접 이야기해요:** gate는 `adb` 명령을 부르지 않고 adb 서버의 프로토콜을 써요. 버전이 달라도 서버를 끄거나 새로 띄우지 않아요. adb 서버는 사람이 켜 둬요.
@@ -162,7 +165,7 @@ plugins/net-verify/
 ```
 - **이름:** 전후 비교와 판정까지 담을 자리라 plugin은 `net-verify`, 도구는 `net-state`예요.
 - **skill은 넣지 않아요:** 이름과 표시의 뜻은 `help`가 알려 줘요. 쓰는 프로젝트의 `CLAUDE.md`에 한 줄 적으면 돼요.
-- **보드 쪽은 `sh`로 써요:** ADR 0003은 스크립트를 Python으로 쓰라고 하지만, 보드에는 Python이 없을 수 있어요. BusyBox `sh`에서 도는 POSIX 문법만 써요. 이 예외는 구현 PR에서 ADR로 남겨요.
+- **보드 쪽은 `sh`로 써요:** ADR 0003은 스크립트를 Python으로 쓰라고 하지만, 보드에는 Python이 없을 수 있어요. BusyBox `sh`에서 도는 POSIX 문법만 써요. 이 예외는 [ADR 0016](../adr/0016-net-verify-board-script-in-sh.md)에 남겼어요.
 
 ## 완료 기준
 보드 없이 GitHub Actions에서 확인해요. 보드 대신 network namespace 안에 진짜 `adbd`를 띄워요. ubuntu-26.04의 package에 `adbd`가 있어요. 시험마다 기준 ID를 주석으로 적어요.
@@ -188,14 +191,19 @@ plugins/net-verify/
 | NET-017 | `mask=on` | 공인 주소와 MAC이 남지 않고, 같은 주소는 같은 값으로 나옴 |
 | NET-018 | 가짜 인터페이스 위에 `rmnet`을 만듦 | `rmnet`에 mux 번호가 나옴 |
 
-NET-018은 될지 아직 몰라요. runner와 같은 버전의 커널 package에 rmnet 드라이버가 있는 것까지만 확인했어요. 2단계에서 안 되면 이 기준을 지우고 실제 보드에서만 확인해요.
+### runner에서 확인한 것 (2단계)
+ubuntu-26.04 runner(커널 7.0, iproute2 6.19, nftables 1.1.6)에서 돌려 봤어요.
+- network namespace 안에서 dummy, veth, IPv6, nftables, iptables, tc의 qdisc·class·filter, `bpftool net show`가 모두 돼요.
+- **rmnet도 돼요.** dummy 인터페이스 위에 만들면 `rmnet mux_id`까지 나와요. veth 위에 만들면 그 veth의 통신이 끊겨서, 시험에서는 dummy만 써요.
+- `adbd` 34.0.5가 namespace 안에서 돌고, SSH 터널과 gate를 거쳐 읽혀요. package를 깔면 자기 `adbd`를 켜서, 시험 전에 멈춰요.
+- **Windows에서도 이어져요.** windows-latest runner에서 gate를 켜고, Windows의 `ssh`(OpenSSH 9.5)로 WSL Ubuntu의 Unix socket에 이어 읽기와 거절을 확인했어요. 이때 adb 서버는 가짜였어요. 시간이 오래 걸려서 CI에는 넣지 않고 한 번만 돌렸어요.
 
 ## 단계와 완료 기준
 | 단계 | 내용 | 완료 기준 |
 |---|---|---|
-| 1 | 이 spec 확정 | "결정 필요"에 답, PR 병합 |
+| 1 | 이 spec 확정 | 결정할 것에 답, PR 병합 |
 | 2 | runner 확인: `adbd`, network namespace, nftables, tc, IPv6, rmnet이 실제로 되는지 | 안 되는 것을 이 spec에 반영 |
-| 3 | 스크립트, gate, 시험. net-verify 0.1.0 | NET-001~016 통과, 병합 |
+| 3 | 스크립트, gate, 시험. net-verify 0.1.0 | NET-001~016과 NET-018 통과, 병합 |
 | 4 | `mask` | NET-017 통과, 병합 |
 | 5 | 실제 보드에 맞춤(저장소 밖) | 목록의 이름은 나오고 나머지는 거절됨. 일반적인 고칠 점만 꾸민 시험으로 옮김 |
 | 6 | 실제 문제 3개에 써 보고 남길지 정함 | 결과를 ADR로 남김 |
@@ -207,13 +215,14 @@ NET-018은 될지 아직 몰라요. runner와 같은 버전의 커널 package에
 - **Claude로:** eval은 만들지 않아요. 만든 케이스로는 차이가 나지 않는다는 것을 이미 여러 번 봤어요(SPEC-003). 대신 6단계에서 실제 문제마다 틀린 것, 모자란 출력, 사람이 대신 돌려 준 명령의 수를 적어요.
 - **내리는 기준(미리 정함):** 문제 3개 중 2개 이상에서 사람이 명령을 따로 돌려 붙여 줘야 했거나, 허용하지 않은 명령이 한 번이라도 돌았으면 내려요.
 
-## 결정 필요
-1. **gate를 둘 곳:** (가) 보드가 붙은 PC, (나) Linux 서버. 추천은 (가)예요. 서버 관리자 권한 없이도 실제로 막혀요. 대신 그 PC에 Python 3가 있어야 해요. (나)는 PC에 아무것도 더 깔지 않지만 계정을 나눠야 막혀요. 첫 판에는 둘 다 넣고 (가)를 기본으로 안내하는 것을 추천해요.
-2. **`all`에 root가 필요한 이름을 넣을지:** 추천은 넣는 것이에요. 권한이 없으면 `[denied]`로 나와서 빠진 것이 보여요.
-3. **`ip route get`:** 어느 경로를 타는지 바로 알려 줘서 쓸모가 크지만 주소와 mark를 인자로 받아야 해요. 추천은 첫 판에서 빼고, 6단계에서 자꾸 찾게 되면 숫자만 받게 해서 더하는 것이에요.
+## 결정
+2026-12-23에 PR #48을 병합하면서 추천대로 정했어요.
+1. **gate를 둘 곳:** 보드가 붙은 PC를 기본으로 안내하고, Linux 서버에 두는 방법도 첫 판에 넣어요. PC에 두면 서버 관리자 권한 없이도 실제로 막히고, 대신 그 PC에 Python 3가 있어야 해요. 서버에 두면 계정을 나눠야 막혀요.
+2. **`all`의 범위:** root가 필요한 이름도 넣어요. 권한이 없으면 `[denied]`로 나와서 빠진 것이 보여요.
+3. **`ip route get`:** 첫 판에서 빼요. 6단계에서 자꾸 찾게 되면 숫자만 받게 해서 더해요.
 
 ## 아직 확인하지 못한 것
-- Windows의 `ssh`로 서버의 Unix socket을 잇는 것. 안 되면 TCP 포트로 이어요.
-- USB로 붙은 실제 보드와 오래된 `adbd`. 지금까지는 Linux에서 띄운 `adbd` 34.0.5를 네트워크로 이어 봤어요.
-- GitHub Actions runner에서 `adbd`가 도는 것.
-- clat과 eBPF map의 실제 모양, 제조사가 고친 rmnet 드라이버, `bpftool`에 필요한 권한.
+- USB로 붙은 실제 보드. 지금까지는 `adbd`를 네트워크로 이어 봤어요.
+- 진짜 오래된 `adbd`. 종료 코드를 쓰지 않는 방법으로만 읽게 해서 준비했고, 가짜 서버로만 시험했어요.
+- Windows의 진짜 adb 서버와 gate를 같이 쓰는 것.
+- clat과 eBPF map의 실제 모양, 제조사가 고친 rmnet 드라이버, 보드의 `bpftool`에 필요한 권한.

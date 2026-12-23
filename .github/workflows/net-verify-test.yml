@@ -1,0 +1,54 @@
+name: net-verify-test
+
+# Tests for plugins/net-verify (SPEC-005). No Claude calls and no secrets, so it costs no subscription usage.
+# board:   a real adbd in a network namespace stands in for the board. Every read goes through the reader, an SSH
+#          tunnel, the gate, the adb server and adbd. Ubuntu 26.04 because 24.04 has no adbd package.
+# windows: the gate runs on the PC that holds the board, which may be Windows, so its unit tests run there too.
+# The unit tests on Linux run in validate.yml with those of the other plugins.
+
+on:
+  pull_request:
+    paths:
+      - "plugins/net-verify/**"
+      - ".github/workflows/net-verify-test.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugins/net-verify/**"
+      - ".github/workflows/net-verify-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: net-verify-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  board:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the board side
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq adb adbd nftables iptables busybox-static openssh-server shellcheck >/dev/null
+          # The package starts an adbd of its own; the tests start one inside the namespace.
+          sudo systemctl stop adbd
+          ip -V; nft --version; busybox | head -1; adb version | sed -n 2p; command -v bpftool
+      - name: Lint the board script
+        # Warnings and errors only: the functions are called by the name asked for, which shellcheck notes as unused.
+        run: shellcheck -s sh -S warning plugins/net-verify/scripts/net-state.sh
+      - name: Unit tests, BusyBox shell included
+        run: python3 -I plugins/net-verify/tests/test_net_state.py
+      - name: Board tests
+        run: sudo env NET_VERIFY_STRICT=1 python3 -I plugins/net-verify/tests/board/test_board.py -v
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests of the gate
+        run: python -I plugins/net-verify/tests/test_net_state.py -v

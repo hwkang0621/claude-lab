@@ -3,7 +3,7 @@
 임베디드 Linux C/C++ 개발에 두루 쓰려고 직접 만들어 쓰는 Claude Code 플러그인 모음(marketplace)입니다.
 
 > **English:** A personal Claude Code plugin marketplace I build and use for embedded Linux C/C++ development:
-> C/C++ formatting hooks, a test-first fix workflow, and a tech news digest.
+> C/C++ formatting hooks, a test-first fix workflow, a tech news digest, and read-only network state from a board over adb.
 > Install with `claude plugin marketplace add hwkang0621/claude-lab`. The docs are mostly in Korean.
 
 ## 플러그인
@@ -12,6 +12,7 @@
 | c-tooling | c-format-guard hook: C/C++ 파일 수정 뒤 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
 | tech-digest | 커널, netdev, iproute2·tc, nftables, eBPF, 셀룰러 데이터 경로, Claude Code·AI 에이전트 소식을 짧게 요약하는 스킬 |
 | tdd-pipeline | C/C++ 버그 수정과 작은 기능을 테스트부터 쓰고 고치는 스킬. 새 테스트가 고치기 전 코드에서 실패하는지 스크립트로 확인하고, 고치는 동안 hook으로 테스트를 잠금. 기본은 agent 하나(`single`)이고 마지막 독립 리뷰(`reviewed`)나 역할을 나눈 agent는 골라서 씀. 언제 무엇을 쓰는지는 [plugins/tdd-pipeline/README.md](plugins/tdd-pipeline/README.md) |
+| net-verify | net-state: adb로 붙은 임베디드 보드의 라우팅, 정책 규칙, 방화벽, tc, rmnet, clat 상태를 Claude가 읽기만 하게 하는 도구. 보드가 붙은 PC의 작은 프로그램(gate)이 정해진 이름만 통과시킴. 켜는 법은 [plugins/net-verify/README.md](plugins/net-verify/README.md) |
 
 네트워크 데몬 리뷰 plugin `c-daemon-review`는 plugin 없이도 같은 결과가 나와서 2026-12-21에 내렸습니다([ADR 0010](docs/adr/0010-plugin-ablation-results.md)). 개발 문서 검색 plugin `dev-docs`는 grep이 같은 답을 더 싸게 찾아서 2026-12-22에 내렸습니다([ADR 0014](docs/adr/0014-dev-docs-vs-grep.md)). 문서는 원문을 받아 두고 `CLAUDE.md`에 위치를 한 줄 적어 grep으로 확인합니다. 로그를 정리하는 plugin `selinux-tools`와 `yocto-tools`는 11만 줄까지 되는 큰 로그에서도 plugin 없이 같은 답이 나와서 2026-12-22에 내렸습니다([ADR 0015](docs/adr/0015-large-log-parsers.md)).
 
@@ -45,6 +46,7 @@ claude plugin eval .                            # 플러그인 없이 돌린 결
 - `validate.yml`: PR마다 매니페스트 검증, `plugins/*/tests/test_*.py`와 `.github/scripts/tests/test_*.py` 단위 테스트 실행
 - `evals.yml`: PR에서 바뀐 플러그인의 eval만 실행(워크플로만 바뀐 PR은 아무것도 돌리지 않으니 수동 실행으로 확인, 플러그인을 켠 쪽만, 케이스당 2회, 점수 0.75 미만이면 실패). Actions 탭에서 수동 실행하면 플러그인을 고르고 플러그인 없는 비교도 돌릴 수 있음. `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자 PR에서만 돌아감
 - `tdd-pipeline-run.yml`: `tdd-pipeline`이나 이 실행 스크립트가 바뀐 PR에서 숨은 테스트가 수정 전 커밋에서 실패하고 수정 뒤 통과하는지 확인(Claude 없이). Actions 탭에서 케이스와 구성을 골라 수동 실행하면 `claude -p`로 실제로 한 번 돌림. 실제 실행은 `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자만 시작할 수 있음
+- `net-verify-test.yml`: `net-verify`가 바뀐 PR에서 network namespace 안에 진짜 `adbd`를 띄워 보드 대신 시험하고, Windows에서도 gate를 시험(Claude 없이)
 - `claude-review.yml`: Claude 구독 토큰으로 PR 리뷰, 코멘트의 `@claude` 응답. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
 
 주간 기술 요약 보고서와 그 workflow는 비공개 저장소 `tech-research`로 옮겼습니다([ADR 0006](docs/adr/0006-weekly-digest-in-tech-research.md)). 그 저장소가 이 marketplace의 `tech-digest` plugin을 설치해서 씁니다.
