@@ -242,6 +242,7 @@ Marks in the output:
   [failed rc=N]   the command failed; the state is unknown
   [basic]         read without the detail options, which this tool lacks
   [truncated N]   N more lines were left out
+  [masked]        made up or left out by the gate to hide an address (mask=on)
   ## end rc=N     the output is complete; without this line it was cut off
 Exit codes: 0 all read, 1 something could not be read, 64 name not allowed, 69 board not reached, 70 output cut off.
 HELP

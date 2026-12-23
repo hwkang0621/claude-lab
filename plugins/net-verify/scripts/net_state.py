@@ -9,6 +9,8 @@ It listens on this PC only; an SSH tunnel opened from the PC carries that port t
 itself is never handed over. Python 3.8 or newer, standard library only, Linux and Windows.
 """
 import argparse
+import hashlib
+import ipaddress
 import os
 import re
 import socket
@@ -87,6 +89,210 @@ def board_script(settings, script):
     head = "".join(f"NET_STATE_{key.upper()}='{settings[key]}'\n" for key in ("clat_ifaces", "clat_procs", "bpf_maps"))
     # A Windows checkout may have turned the script's line ends into CRLF, which sh does not take.
     return head.encode("ascii") + script.replace(b"\r\n", b"\n")
+
+
+# ---------------------------------------------------------------- mask=on: made-up addresses
+
+MASK_NOTE = b"[masked] public addresses and MACs below are made up; one address always gets the same value\n"
+# Everything else in IPv4 is treated as public. 64:ff9b::/96 and the like are kept by IPv6 staying outside 2000::/3.
+KEPT_IPV4 = [ipaddress.IPv4Network(net) for net in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/29",
+    "192.168.0.0/16", "224.0.0.0/3")]
+# Where made-up IPv4 addresses come from, a /24 at a time: the three documentation networks, then 198.18.0.0/15,
+# which is set aside for benchmarks. None of them is in use on the internet.
+FAKE_IPV4 = [0xC0000200, 0xC6336400, 0xCB007100] + [0xC6120000 + (n << 8) for n in range(512)]
+# Upper halves of IPv6 addresses whose last 32 bits may be an IPv4 address: ::, fe80:: (tunnels) and 64:ff9b::
+IPV4_INSIDE = (0, 0xFE80 << 48, 0x0064FF9B << 32)
+
+IPV4 = r"\d{1,3}(?:\.\d{1,3}){3}"
+ADDRESS = re.compile(
+    rf"(?P<v4>(?<![\d.]){IPV4}(?![\d]|\.\d))(?:/(?P<bits4>{IPV4}|\d{{1,2}})(?![\d.]))?"
+    rf"|(?P<colons>(?<![0-9a-f:])(?:[0-9a-f:]*:{IPV4}(?![\d]|\.\d)|[0-9a-f]*:[0-9a-f:]*:[0-9a-f]*))"
+    r"(?:/(?P<bits6>\d{1,3})(?![0-9a-f:]))?"
+    r"|(?P<dashes>\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b)"
+    r"|(?P<named>(?<![0-9a-z])(?:en|wl|ww|sl|ib)x)(?P<hex>[0-9a-f]{12})(?![0-9a-z])", re.ASCII | re.IGNORECASE)
+MAC = re.compile(r"[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}", re.IGNORECASE)
+LONG_HARDWARE = re.compile(r"[0-9a-f]{2}(?::[0-9a-f]{2}){6,}", re.IGNORECASE)
+NETMASK = re.compile(r"/[0f8ce:]+", re.IGNORECASE)
+# Addresses written as bare numbers. The value is left out, because its meaning depends on the rule around it.
+U32_MATCH = re.compile(r"\bmatch ([0-9a-f]{8})/([0-9a-f]{8}) at (\d+)")
+BARE_NUMBERS = [
+    (re.compile(r"\bval [0-9a-f]{8} mask"), "val xxxxxxxx mask"),                              # tc pedit
+    (re.compile(r"(--(?:u32|hex-string|bytecode)) (\"[^\"]*\"|\S+)"), r"\1 [masked]"),         # iptables
+    (re.compile(r"\b(portid|switchid) [0-9a-f]+"), r"\1 [masked]"),                            # ip -d link
+]
+RAW_PAYLOAD = re.compile(r"@\w+,\d+,\d+ .*")  # nft; its values are hex numbers of any field
+
+
+class Mask:
+    """Replaces public addresses and MACs. One gate keeps one Mask, so a value stays the same until it stops.
+
+    Networks survive: an address inside a network is still inside it after masking, for prefixes from /24 (IPv4) and
+    /32 (IPv6) on. Shorter ones become masked-net-N, because made-up networks that large do not exist.
+    """
+
+    def __init__(self, key=None):
+        self.key = key or os.urandom(16)
+        self.seen = {}
+
+    def _number(self, kind, value):
+        """0 for the first value of its kind, 1 for the next, and always the same for the same value."""
+        known = self.seen.setdefault(kind, {})
+        return known.setdefault(value, len(known))
+
+    def mac(self, value):
+        """value and result are 48-bit numbers. Zero, broadcast and multicast name no device and stay."""
+        if value == 0 or value >> 40 & 1:
+            return value
+        number = self._number("mac", value)
+        # 00:00:5e:00:53:xx is the documentation range; past it, locally administered addresses.
+        return 0x00005E005300 + number if number < 256 else 0x02005E000000 + number
+
+    def ipv4(self, value, bits=32):
+        """The made-up address, or text when there is none to give."""
+        if bits < 8 or any(ipaddress.IPv4Address(value) in net for net in KEPT_IPV4):
+            return value
+        if bits < 24:
+            return "masked-net-%d" % (self._number("net", (4, value, bits)) + 1)
+        block = self._number("ipv4", value >> 8)
+        # The last byte stays, so gateways, broadcast addresses and ranges still look like what they are.
+        return FAKE_IPV4[block] | value & 0xFF if block < len(FAKE_IPV4) else "masked-address"
+
+    def _scramble(self, value, start, end):
+        """Flip bits start..end so that equal beginnings stay equal. Leading zeros stay, so ::1 is still ::1."""
+        result, started = 0, False
+        for bit in range(start, end):
+            real = value >> 127 - bit & 1
+            flip = 0
+            if started:
+                before = bit.to_bytes(1, "big") + (value >> 128 - bit).to_bytes(16, "big")
+                flip = hashlib.blake2b(before, key=self.key, digest_size=1).digest()[0] & 1
+            started = started or bool(real)
+            result |= (real ^ flip) << 127 - bit
+        return result
+
+    def ipv6(self, value, bits=128):
+        if value >> 125 != 1:  # outside 2000::/3: not public, but a MAC or an IPv4 address may be inside
+            return self._ipv6_inside(value, bits)
+        if bits <= 12:
+            return value
+        if bits < 32:
+            return "masked-net-%d" % (self._number("net", (6, value, bits)) + 1)
+        known = self.seen.setdefault("ipv6", {})
+        if value not in known:
+            block = self._number("ipv6 block", value >> 96)
+            if block >= 0x1000:
+                return "masked-address"
+            head = 0x20010DB8 if block == 0 else 0x3FFF0000 + block
+            known[value] = head << 96 | self._scramble(value, 32, 64) | self._scramble(value, 64, 128)
+        host = (1 << 128 - bits) - 1
+        return known[value] & ~host if value & host == 0 else known[value]
+
+    def _ipv6_inside(self, value, bits):
+        if value >> 24 & 0xFFFF == 0xFFFE:
+            # fe80::...ff:fe...: the interface's MAC with one bit flipped
+            mac = self.mac((value >> 40 & 0xFFFFFF ^ 0x020000) << 24 | value & 0xFFFFFF)
+            return value >> 64 << 64 | (mac >> 24 ^ 0x020000) << 40 | 0xFFFE << 24 | mac & 0xFFFFFF
+        high, middle = value >> 64, value >> 32 & 0xFFFFFFFF
+        if high in IPV4_INSIDE and middle in (0, 0xFFFF, 0x5EFE, 0x02005EFE) or high >> 16 == 0x0064FF9B0001:
+            inside = self.ipv4(value & 0xFFFFFFFF, max(bits - 96, 0))
+            return inside if isinstance(inside, str) else value >> 32 << 32 | inside
+        return value
+
+    # ---- text
+
+    def _mac_text(self, text, mark=":"):
+        value = int("".join(part.zfill(2) for part in text.split(mark)), 16)
+        masked = self.mac(value)
+        return text if masked == value else mark.join("%02x" % byte for byte in masked.to_bytes(6, "big"))
+
+    def _replace(self, match):
+        text = match.group()
+        if match["v4"]:
+            parts, bits = [int(part) for part in match["v4"].split(".")], match["bits4"]
+            if max(parts) > 255:
+                return text
+            if bits and "." in bits:  # a netmask with holes in it
+                ones = "".join(f"{int(part):08b}" for part in bits.split(".")).rstrip("0")
+                length = len(ones) if "0" not in ones else 8
+            else:
+                length = int(bits or 32)
+            value = int.from_bytes(bytes(parts), "big")
+            masked = self.ipv4(value, length)
+            if masked == value:
+                return text
+            shown = masked if isinstance(masked, str) else str(ipaddress.IPv4Address(masked))
+            return shown + ("/" + bits if bits else "")
+        if match["dashes"]:
+            return self._mac_text(text, "-")
+        if match["named"]:
+            return match["named"] + "%012x" % self.mac(int(match["hex"], 16))
+        return self._colons(match)
+
+    def _colons(self, match):
+        """IPv6 addresses and MACs; also counters, handles and times, which are left alone."""
+        text, token = match.group(), match["colons"]
+        if match.start() and NETMASK.fullmatch(match.string, match.start() - 1, match.end()):
+            return text
+        start = 1 if token.startswith(":") and not token.startswith("::") else 0
+        end = len(token) - (1 if token.endswith(":") and not token.endswith("::") else 0)
+        before, core, after = token[:start], token[start:end], token[end:]
+        tail = after + (("/" + match["bits6"]) if match["bits6"] else "")
+        if MAC.fullmatch(core):
+            return before + self._mac_text(core) + tail
+        if LONG_HARDWARE.fullmatch(core):
+            return before + re.sub(r"[0-9a-fA-F]", "x", core) + tail
+        try:
+            value = int(ipaddress.IPv6Address(core))
+        except ValueError:
+            if core.count(":") > 5:
+                return before + "[masked]" + tail
+            return re.sub(IPV4, lambda part: ADDRESS.sub(self._replace, part.group()), text)
+        masked = self.ipv6(value, min(int(match["bits6"] or 128), 128))
+        if masked == value:
+            return text
+        return before + (masked if isinstance(masked, str) else str(ipaddress.IPv6Address(masked))) + tail
+
+    def _u32(self, match, protocol):
+        """tc u32 shows a packet's words in hex. IPv4 has its addresses at 12 and 16, IPv6 from 8 to 39."""
+        value, netmask, place = int(match[1], 16), int(match[2], 16), int(match[3])
+        if netmask == 0 or not 8 <= place < 40 or (protocol == "ip" and place not in (12, 16)):
+            return match.group()
+        if protocol == "ip":
+            ones = f"{netmask:032b}".rstrip("0")
+            masked = self.ipv4(value, len(ones) if "0" not in ones else 8)
+            if not isinstance(masked, str):
+                return "match %08x/%s at %d" % (masked & netmask, match[2], place)
+        return "match xxxxxxxx/%s at %d" % (match[2], place)
+
+    def line(self, text, protocol=""):
+        text = U32_MATCH.sub(lambda match: self._u32(match, protocol), text)
+        for pattern, instead in BARE_NUMBERS:
+            text = pattern.sub(instead, text)
+        text = RAW_PAYLOAD.sub(lambda match: re.sub("0x[0-9a-f]{5,}", "[masked]", match.group()), text)
+        return ADDRESS.sub(self._replace, text)
+
+    def sender(self, send):
+        """A send() that masks. It takes whole lines, one answer long."""
+        section, protocol, dump, hidden = "", "", False, 0
+
+        def masked(data):
+            nonlocal section, protocol, dump, hidden
+            text = data.decode("latin-1")
+            if text.startswith(("## ", "$ ", "[gate]")):
+                if hidden:
+                    send(b"[masked %d lines]\n" % hidden)
+                # A map's contents are raw bytes in an order only its program knows, so none of it is shown.
+                dump, hidden, protocol = text.startswith("$ bpftool map dump "), 0, ""
+                section = text.strip() if text.startswith("## ") else section
+            elif dump and not re.match(r"\[(empty|missing|denied|failed|truncated)\b|Found \d+ element", text):
+                hidden += 1
+                return
+            found = re.search(r"\bprotocol (\w+)", text)
+            protocol = found[1] if found else protocol
+            # Version numbers can look like addresses.
+            send(data if section == "## version" else self.line(text, protocol).encode("latin-1"))
+        return masked
 
 
 # ---------------------------------------------------------------- requests
@@ -190,12 +396,15 @@ def clean(line):
     return re.sub(rb"[\x00-\x08\x0b-\x1f\x7f]", b"?", line.replace(b"\r", b""))
 
 
-def answer(data, board, send):
+def answer(data, board, send, mask=None):
     """Handle one request; returns the exit code sent, or EXIT_CUT when no end mark was sent."""
     names = parse_request(data)
     if names is None:
         send(b"[gate] name not allowed; names: " + " ".join(NAMES).encode("ascii") + b"\n## end rc=%d\n" % EXIT_NAME)
         return EXIT_NAME
+    if mask:
+        send(MASK_NOTE)
+        send = mask.sender(send)
     tail, last = b"", b""
     try:
         for chunk in board.run(names):
@@ -206,7 +415,8 @@ def answer(data, board, send):
                 if last:
                     send(last)
                 last = clean(line) + b"\n"
-        if tail:
+        # Half an address is not recognized as one, so with a mask an unfinished line is dropped.
+        if tail and (not mask or END.fullmatch(clean(tail).strip())):
             if last:
                 send(last)
             last = clean(tail) + b"\n"
@@ -264,7 +474,7 @@ def log(text):
     print(time.strftime("%H:%M:%S"), text, file=sys.stderr, flush=True)
 
 
-def serve(server, board):
+def serve(server, board, mask=None):
     """One request at a time, for ever."""
     while True:
         conn, _ = server.accept()
@@ -274,7 +484,7 @@ def serve(server, board):
                 conn.settimeout(REQUEST_TIMEOUT)
                 data = receive_request(conn)
                 conn.settimeout(board.timeout)
-                code = answer(data, board, conn.sendall)
+                code = answer(data, board, conn.sendall, mask)
                 log(f"{data[:60]!r} -> {code}")
             except OSError as error:
                 log(f"{data[:60]!r} -> the reader went away ({error})")
@@ -290,8 +500,6 @@ def command_gate(args):
         serial = check_value("serial", args.serial) if args.serial else settings["serial"]
         if not serial:
             raise ConfigError("name the board: --serial, or serial= in the config file (see: adb devices)")
-        if settings["mask"] == "on":
-            raise ConfigError("mask=on is not available yet")
         with open(SCRIPT, "rb") as handle:
             script = board_script(settings, handle.read())
     except (OSError, UnicodeDecodeError, ConfigError) as error:
@@ -302,9 +510,10 @@ def command_gate(args):
     except OSError as error:
         print(f"net_state.py gate: cannot listen on {args.socket or args.port}: {error}", file=sys.stderr)
         return 2
-    log(f"board {serial}, listening on {args.socket or '127.0.0.1:%d' % args.port}; stop with Ctrl+C")
+    log(f"board {serial}, listening on {args.socket or '127.0.0.1:%d' % args.port}"
+        f"{', masking addresses' if settings['mask'] == 'on' else ''}; stop with Ctrl+C")
     try:
-        serve(server, Board(serial, script, args.adb))
+        serve(server, Board(serial, script, args.adb), Mask() if settings["mask"] == "on" else None)
     except KeyboardInterrupt:
         return 0
     finally:

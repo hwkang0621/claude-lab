@@ -77,6 +77,7 @@ To skip the question each time, allow that command in `.claude/settings.json`, a
 | `[failed rc=N]` | The command failed, with its first error line; the state is unknown |
 | `[basic]` | Read without the detail options, which BusyBox tools lack |
 | `[truncated N]` | N lines past the first 2,000 of one command were left out |
+| `[masked]` | Only with `mask=on`: made up or left out to hide an address |
 | `## end rc=N` | The output is complete. Without this line it was cut off |
 
 Exit codes of `read`: 0 all read, 1 something could not be read, 64 name not allowed, 69 gate or board not reached,
@@ -86,7 +87,23 @@ Exit codes of `read`: 0 all read, 1 something could not be read, 64 name not all
 
 Copy [`examples/net-state.conf`](examples/net-state.conf) to the PC and start the gate with `--config <file>` to name
 other CLAT interfaces and daemons or BPF maps to dump. The gate does not start when a setting is unknown or holds
-anything but plain names. `mask=on` (made-up addresses in the output) is planned and refused for now.
+anything but plain names.
+
+### Hiding addresses
+
+With `mask=on` the gate replaces public addresses and MACs before anything leaves the PC. It is off by default.
+
+- One address gets the same value for as long as the gate runs, also across commands and inside IPv6 or hex notation.
+- An address inside a network stays inside it, for networks from /24 (IPv4) and /32 (IPv6) on. Larger ones show as
+  `masked-net-1/16`. The last byte of an IPv4 address stays.
+- Private, carrier NAT (`100.64.0.0/10`), link-local and CLAT (`192.0.0.0/29`, `64:ff9b::/96`) addresses stay. A MAC or
+  public IPv4 address inside one of them is still replaced.
+- Interface names made from a MAC (`enx...`) change too, so they differ from the name on the board.
+- BPF map contents and addresses written as bare numbers in places the gate cannot translate are left out.
+
+**It does not hide names or comments** (interfaces, tables, chains, sets, processes), ports, marks or versions. An APN,
+carrier or product name in one of those goes out as it is. A vendor tool may also print an address in a form the gate does
+not know, so look through the output yourself the first time you rely on it.
 
 ## Other ways to use it
 
@@ -99,7 +116,8 @@ anything but plain names. `mask=on` (made-up addresses in the output) is planned
 ## What it does not promise
 
 - Reading can load kernel modules such as `nf_tables`. No setting changes, but the board is not untouched.
-- The output holds the board's real addresses and firewall rules, and Claude reads them.
+- The output holds the board's real addresses and firewall rules, and Claude reads them. `mask=on` hides public addresses
+  and MACs, within the limits above, and only through the gate: a script run by hand on a console masks nothing.
 
 ## Tests
 

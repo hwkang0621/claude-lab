@@ -86,7 +86,7 @@ def script_bytes(settings=None):
 class GateCase(unittest.TestCase):
     """A gate on a free port in front of a FakeAdb, and the reader talking to it."""
 
-    def start(self, adb=None, timeout=5, **fake):
+    def start(self, adb=None, timeout=5, mask=None, **fake):
         self.fake = FakeAdb(**fake)
         self.addCleanup(self.fake.close)
         board = net_state.Board("board1", script_bytes(), adb or self.fake.where, timeout)
@@ -98,7 +98,7 @@ class GateCase(unittest.TestCase):
 
         def run():
             with contextlib.suppress(OSError):
-                net_state.serve(self.gate, board)
+                net_state.serve(self.gate, board, mask)
         threading.Thread(target=run, daemon=True).start()
 
     def raw(self, data):
@@ -256,7 +256,7 @@ class Settings(unittest.TestCase):
     def test_net_012_command_line(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "c")
-            for text, extra in (("clat_ifaces=$(id)", ["--serial", "x"]), ("", []), ("mask=on", ["--serial", "x"]),
+            for text, extra in (("clat_ifaces=$(id)", ["--serial", "x"]), ("", []), ("mask=yes", ["--serial", "x"]),
                                 ("", ["--serial", "x;id"])):
                 with open(path, "w", encoding="utf-8") as handle:
                     handle.write(text)
@@ -265,6 +265,156 @@ class Settings(unittest.TestCase):
 
     def test_crlf_checkout(self):
         self.assertNotIn(b"\r", net_state.board_script(net_state.DEFAULTS, b"a\r\nb\r\n"))
+
+
+class Masking(GateCase):
+    """NET-017. The "public" addresses here are made up too: 198.19.200.0/21 is for benchmarks, 3fff::/20 for documents."""
+
+    def setUp(self):
+        self.mask = net_state.Mask(b"fixed key")
+
+    def same(self, *lines):
+        for line in lines:
+            with self.subTest(line=line):
+                self.assertEqual(self.mask.line(line), line)
+
+    def gone(self, line, *originals):
+        masked = self.mask.line(line)
+        for original in originals:
+            with self.subTest(line=line, original=original):
+                self.assertNotIn(original, masked)
+        return masked
+
+    def test_net_017_kept_as_they_are(self):
+        self.same("inet 10.1.2.3/8 brd 10.255.255.255", "172.31.0.1 192.168.0.0/16 169.254.3.4 127.0.0.1/8 0.0.0.0/0",
+                  "inet 192.0.0.4/29", "inet 100.72.3.4/30", "224.0.0.251 255.255.255.255", "128.0.0.0/1 via 10.0.0.1",
+                  "64:ff9b::/96 dev v4-modem0", "64:ff9b::a00:1", "fe80::1 fe80::/64 fe80::1234:56ff:ab00:1",
+                  "fd12:3456:789a::1/48", "::1/128 ::/0 ff02::1 ff00::/8", "2000::/3",
+                  "link/ether 00:00:00:00:00:00 brd ff:ff:ff:ff:ff:ff", "group_address 01:80:c2:00:00:00")
+
+    def test_net_017_not_addresses(self):
+        self.same("0:\tfrom all lookup local", "13000:\tfrom all fwmark 0x10064/0x1ffff lookup 1002", "[12:3456] -A OUTPUT",
+                  "class htb 1:10 root prio 0", "filter parent 1: protocol ip pref 1 u32 chain 0 fh 800::800 order 2048",
+                  "fh 8a0:12:800 order 1", "udp dport 1024:65535", "Wed Dec 23 12:34:56 2026", "nft 1.1.6 999.1.2.3 1.2.3.4.5",
+                  "parentbus usb parentdev 1-1.2:1.4", "group_fwd_mask_str 0x0", "/255.255.255.0 /ff:ff:ff:00:00:00")
+
+    def test_net_017_one_address_one_value_and_networks_survive(self):
+        import ipaddress
+        for net, inside, outside in (
+                ("198.19.200.0/24", "198.19.200.7", "198.19.201.7"), ("198.19.200.4/30", "198.19.200.6", "198.19.200.9"),
+                ("3fff:fa5::/32", "3fff:fa5:1:2::9", "3fff:fa6::9"), ("3fff:fa5:1200::/40", "3fff:fa5:12ff::1", "3fff:fa5:1300::1"),
+                ("3fff:fa5:1:2::/64", "3fff:fa5:1:2:a:b:c:d", "3fff:fa5:1:3::1"),
+                ("3fff:fa5:64::/96", "3fff:fa5:64::c613:c807", "3fff:fa5:64::1:0:0")):
+            with self.subTest(net=net):
+                fake = [self.mask.line(text) for text in (net, inside, outside)]
+                self.assertEqual(fake, [self.mask.line(text) for text in (net, inside, outside)])
+                self.assertTrue(set(fake).isdisjoint((net, inside, outside)))
+                network = ipaddress.ip_network(fake[0])  # strict: no host bits left over
+                self.assertEqual(str(network.prefixlen), net.partition("/")[2])
+                self.assertIn(ipaddress.ip_address(fake[1]), network)
+                self.assertNotIn(ipaddress.ip_address(fake[2]), network)
+
+    def test_net_017_different_addresses_stay_different(self):
+        for text in ("198.19.%d.%d", "3fff:fa5:0:%x::%x", "0c:5b:8f:27:%02x:%02x"):
+            originals = [text % (a, b) for a in range(1, 30) for b in range(1, 30)]
+            self.assertEqual(len({self.mask.line(one) for one in originals}), len(originals))
+
+    def test_net_017_ipv4(self):
+        self.assertEqual(self.mask.line("default via 198.19.200.1 dev modem0 src 198.19.200.7"),
+                         "default via 192.0.2.1 dev modem0 src 192.0.2.7")
+        self.assertEqual(self.mask.line("dnat to 198.19.200.7:80"), "dnat to 192.0.2.7:80")
+        self.assertEqual(self.mask.line("{ 198.19.201.1-198.19.201.9, 198.19.202.255 }"),
+                         "{ 198.51.100.1-198.51.100.9, 203.0.113.255 }")
+        self.assertEqual(self.mask.line("-s 198.19.203.7/255.255.255.0"), "-s 198.18.0.7/255.255.255.0")
+        self.assertEqual(self.mask.line("-d 198.19.0.0/16 -s 198.19.0.0/255.255.0.255"),
+                         "-d masked-net-1/16 -s masked-net-2/255.255.0.255")
+        self.assertEqual(self.mask.line("198.19.0.0/16"), "masked-net-1/16")
+
+    def test_net_017_more_addresses_than_made_up_ones(self):
+        for number in range(600):
+            line = self.mask.line("198.%d.%d.1" % (18 + number // 256, number % 256))
+        self.assertEqual(line, "masked-address")
+        self.assertEqual(self.mask.line("198.18.0.1"), "192.0.2.1")
+
+    def test_net_017_ipv6(self):
+        self.assertEqual(self.mask.line("inet6 3fff:fa5::1/64"), "inet6 2001:db8::1/64")
+        self.assertEqual(self.mask.line("dnat to [3fff:fa5::1]:80"), "dnat to [2001:db8::1]:80")
+        self.assertEqual(self.mask.line("3fff:fa6::1"), "3fff:1::1")
+        self.assertEqual(self.mask.line("3fff:fa00::/24"), "masked-net-1/24")
+        self.gone("via 3fff:fa5:1234:5678:9abc:def0:1234:5678 dev x", "1234", "5678", "9abc", "def0")
+
+    def test_net_017_ipv4_inside_ipv6(self):
+        self.assertEqual(self.mask.line("198.19.200.7"), "192.0.2.7")
+        for line in ("64:ff9b::c613:c807", "64:ff9b::198.19.200.7", "64:ff9b:1::c613:c807", "::ffff:198.19.200.7", "fe80::c613:c807",
+                     "fe80::5efe:c613:c807"):
+            with self.subTest(line=line):
+                self.assertRegex(self.gone(line, "c613", "198.19"), r":c000:207$|:192\.0\.2\.7$")
+
+    def test_net_017_mac(self):
+        self.assertEqual(self.mask.line("link/ether 0c:5b:8f:27:0a:64 brd ff:ff:ff:ff:ff:ff"),
+                         "link/ether 00:00:5e:00:53:00 brd ff:ff:ff:ff:ff:ff")
+        for line in ("designated_root 8000.c:5b:8f:27:a:64 x", "--mac-source 0C:5B:8F:27:0A:64 -j", "0c-5b-8f-27-0a-64",
+                     "ether saddr 0c:5b:8f:27:0a:64/ff:ff:ff:00:00:00", "5: enx0c5b8f270a64@pm1: <UP>",
+                     "inet6 fe80::e5b:8fff:fe27:a64/64", "inet6 fd12:3456::e5b:8fff:fe27:a64/64"):
+            with self.subTest(line=line):
+                self.assertRegex(self.gone(line, "5b", "8f"), r"5e.?00.?53.?00|:5eff:fe00:5300/64")
+        self.gone("link/infiniband 80:00:00:48:fe:80:00:00:00:00:00:00:00:02:c9:03:00:0e:0f:11", "48", "c9", "0e")
+        self.gone("link/ieee802.15.4 0c:5b:8f:ff:fe:27:0a:64", "5b", "27")
+        self.gone("portid 0c5b8f270a64 switchid 0c5b8f270a", "0c5b")
+
+    def test_net_017_numbers_that_are_addresses(self):
+        self.gone('--u32 "0xc&0xffffffff=0xc613c807" -j DROP', "c613")
+        self.gone("@nh,96,32 { 0xc613c807, 0xc613c808 } counter", "c613")
+        self.gone("  key #0  at ipv4+16: val c613c809 mask 00000000", "c613")
+        self.assertEqual(self.mask.line("  match c613c807/ffffffff at 16", "ip"), "  match c0000207/ffffffff at 16")
+        self.assertEqual(self.mask.line("  match c6130000/ffff0000 at 12", "ip"), "  match xxxxxxxx/ffff0000 at 12")
+        self.assertEqual(self.mask.line("  match 3fff0fa5/ffffffff at 24", "ipv6"), "  match xxxxxxxx/ffffffff at 24")
+        for line in ("  match 0a000001/ffffffff at 16", "  match 00110000/00ff0000 at 8", "  match 00000050/0000ffff at 20"):
+            self.assertEqual(self.mask.line(line, "ip"), line)
+
+    def test_net_017_through_the_gate(self):
+        text = (b"## version\n$ uname -r\n6.1.0.9\n## link\nlink/ether 0c:5b:8f:27:9a:64\n## tc\n"
+                b"filter parent 1: protocol ip pref 1 u32\n  match c613c807/ffffffff at 16\n## bpf\n"
+                b"$ bpftool map dump pinned /sys/fs/bpf/a\nkey: c6 13 c8 07\nvalue: 01\nFound 1 element\n"
+                b"$ bpftool map dump pinned /sys/fs/bpf/b\n[denied]\n## addr\ninet 198.19.200.7/30\n## end rc=1\n")
+        self.start(output=text, mask=self.mask)
+        wanted = (net_state.MASK_NOTE + b"## version\n$ uname -r\n6.1.0.9\n## link\nlink/ether 00:00:5e:00:53:00\n## tc\n"
+                  b"filter parent 1: protocol ip pref 1 u32\n  match c0000207/ffffffff at 16\n## bpf\n"
+                  b"$ bpftool map dump pinned /sys/fs/bpf/a\nFound 1 element\n[masked 2 lines]\n"
+                  b"$ bpftool map dump pinned /sys/fs/bpf/b\n[denied]\n## addr\ninet 192.0.2.7/30\n## end rc=1\n")
+        for _ in range(2):  # the same values in a later request
+            self.assertEqual(self.read("all")[:2], (1, wanted))
+
+    def test_net_017_half_an_address_is_not_sent(self):
+        self.start(output=b"## addr\ninet 10.0.0.1/8\ninet 198.19.20", mask=self.mask)
+        code, out, _ = self.read("addr")
+        self.assertEqual(code, 70)
+        self.assertIn(b"inet 10.0.0.1/8\n", out)
+        self.assertNotIn(b"198.19", out)
+
+    def test_net_017_the_reason_of_a_failure_is_masked_too(self):
+        class Gone:
+            def run(self, names):
+                raise net_state.Unreached("device '198.19.200.7:5555' not found")
+        sent = []
+        self.assertEqual(net_state.answer(b"rule\n", Gone(), sent.append, self.mask), 69)
+        self.assertEqual(b"".join(sent), net_state.MASK_NOTE + b"[gate] device '192.0.2.7:5555' not found\n## end rc=69\n")
+
+    def test_net_017_strange_text_does_not_stop_the_gate(self):
+        import random
+        pieces = ["198.19.200.7", "3fff:fa5::1", "0c:5b:8f:27:9a:64", "fe80::", "::", ":", "/", "/999", "/33", "/255.0.255.0", ".", "-",
+                  "ff", "1", "enx", "0c5b8f279a64", " ", "@nh,96,32 ", "0xc613c807", "match c613c807/ffffffff at 16", "\xff", "["]
+        chance = random.Random(17)
+        for _ in range(20000):
+            line = "".join(chance.choice(pieces) for _ in range(chance.randint(1, 8)))
+            self.assertIsInstance(self.mask.line(line, chance.choice(["", "ip", "ipv6"])), str)
+        self.mask.line("a" * 200000)
+        self.mask.line("a:" * 100000)
+
+    def test_net_017_off_changes_nothing(self):
+        text = b"## addr\ninet 198.19.200.7/30\n## end rc=0\n"
+        self.start(output=text)
+        self.assertEqual(self.read("addr")[1], text)
 
 
 @unittest.skipUnless(SHELLS, "no sh here")
