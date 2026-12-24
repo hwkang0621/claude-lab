@@ -56,8 +56,10 @@ SPEC-004 3차에서 `reviewed`로 돌린 8번의 리뷰 직전 상태(`diff.patc
 
 ```
 review_talk.py material RUNS_DIR --out DIR       받아 둔 artifact에서 agent에게 보여도 되는 문서만 꺼내고 숨은 테스트로 다시 채점 (모델 없음)
-review_talk.py review --by claude|other ...      한 방향 리뷰 한 번 (가, 다)
-review_talk.py talk REVIEW_DIR ...               "다"의 리뷰를 이어서 대화 (라)
+review_talk.py review MATERIAL --by claude|other 한 방향 리뷰 한 번 (가, 다)
+review_talk.py talk REVIEW_DIR                   "다"의 리뷰를 이어서 대화 (라)
+review_talk.py probe                             2단계 연결 확인
+review_talk.py stage wrong|right MATERIALS       한 단계 전체: 결과마다 가, 다, 라를 두 번씩
 review_talk.py blind DIR                         방법 이름을 가린 채점용 목록 만들기
 review_talk.py summary DIR                       표와 합계
 ```
@@ -67,6 +69,8 @@ review_talk.py summary DIR                       표와 합계
 2. 만든 쪽(Claude)이 지적과 가정마다 답해요. 답에는 코드 위치(`파일:줄`)나 돌린 명령과 그 출력이 있어야 해요. 스크립트는 근거가 없거나 가리킨 줄이 없는 답에 `근거 없음`을 붙여서 넘겨요.
 3. 리뷰어가 답을 읽고 다시 묻거나 결론을 내요.
 4. 두 번 왕복하면 스크립트가 더 묻지 못하게 하고 결론만 받아요.
+
+스크립트는 근거를 두 가지로 확인해요. 가리킨 `파일:줄`이 작업 폴더에 있는지, 보여 준 명령을 그 답을 쓰는 동안 실제로 돌렸는지예요. 근거가 그 답을 정말 뒷받침하는지는 보지 않아요. 그것은 리뷰어의 몫이에요.
 
 지적도 가정도 없으면 만든 쪽에 넘길 말이 없으므로 "라"는 "다"와 같은 결과로 적어요.
 
@@ -89,7 +93,7 @@ review_talk.py summary DIR                       표와 합계
 - `CLAUDE_CODE_OAUTH_TOKEN`은 `claude`를 부를 때만 주고 opencode와 테스트에는 주지 않아요.
 
 ### workflow
-`.github/workflows/review-talk.yml`이에요. 손으로만 시작하고 저장소 소유자만 돌릴 수 있어요(ADR 0002). 권한은 `contents: read`, `actions: read`예요. 입력은 단계(`material`, `probe`, `wrong`, `right`)와 사용량 상한이에요. 로그와 대화 전문은 artifact로 남겨요. 공개 저장소의 artifact는 다른 사람도 받을 수 있지만, 들어 있는 것은 공개 코드와 그 리뷰뿐이에요.
+`.github/workflows/review-talk.yml`이에요. 손으로만 시작하고 저장소 소유자만 돌릴 수 있어요(ADR 0002). 권한은 `contents: read`, `actions: read`예요. 입력은 단계(`material`, `probe`, `wrong`, `right`), 사용량 상한, 앞의 실행에서 쓴 양이에요. Claude를 한 번 부를 때는 1달러어치를 넘지 못하게 하고, 남은 양이 0.1달러어치보다 적으면 부르지 않아요. opencode는 2.6.7로 고정해요. PR에서 `talk-material`, `talk-probe` 라벨을 붙이면 두 단계를 병합 전에 돌려 볼 수 있어요. 로그와 대화 전문은 artifact로 남겨요. 공개 저장소의 artifact는 다른 사람도 받을 수 있지만, 들어 있는 것은 공개 코드와 그 리뷰뿐이에요.
 
 ## 재는 것
 | 값 | 뜻 |
@@ -100,7 +104,7 @@ review_talk.py summary DIR                       표와 합계
 | 새로 찾은 오류 | 위 표에 없지만 재현으로 확인된 오류. 따로 적고 합계에는 넣지 않아요 |
 | 사용량 | Claude 비용, 모델별 토큰, 왕복 횟수, 걸린 시간. 무료 모델도 토큰은 적어요 |
 
-- **채점:** 정답 여부를 스크립트가 정할 수 없어서 지적을 읽고 정해요. 방법과 모델 이름을 가리고 순서를 섞은 목록으로 먼저 채점하고, 그 뒤에 이름을 붙여요. 원문을 같이 남겨 사용자가 다시 볼 수 있게 해요.
+- **채점:** 정답 여부를 스크립트가 정할 수 없어서 지적을 읽고 정해요. 방법과 모델 이름을 가리고 순서를 섞은 목록으로 먼저 채점하고, 그 뒤에 이름을 붙여요. 원문을 같이 남겨 사용자가 다시 볼 수 있게 해요. "라"의 결론에 대화한 티가 나면 완전히 가려지지 않아요. 문장은 고치지 않기로 했으므로 그대로 두고, 채점할 때 눈에 띈 것은 메모에 적어요.
 - **"라"의 지적:** 마지막 결론에 남은 것만 세요. 대화하다 거둬들인 맞는 지적은 놓친 것으로 쳐요.
 - `--resume`으로 이은 Claude 세션의 비용은 앞의 것까지 더한 값이라, 세션마다 마지막 값 하나만 더해요.
 
