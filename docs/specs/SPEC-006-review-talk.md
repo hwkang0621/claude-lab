@@ -1,8 +1,8 @@
 # SPEC-006 review-talk: 다른 모델과 묻고 답하는 리뷰가 오류를 더 잡는지 재기
 
-- 상태: 초안
+- 상태: 확정
 - 날짜: 2026-12-25
-- 승인: 미정. 2026-12-25 사용자가 초안 작성을 골랐어요("초안 PR 올리기").
+- 승인: 2026-12-25 사용자가 초안 작성을 골랐고("초안 PR 올리기"), 같은 날 PR #51을 병합해 확정했어요. "결정"의 세 가지는 추천대로예요.
 - 관련: [SPEC-004](SPEC-004-tdd-pipeline.md)의 3차 결과, [ADR 0002](../adr/0002-owner-only-claude-workflows.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0017](../adr/0017-review-talk-in-claude-lab.md)
 
 ## 목표
@@ -55,7 +55,7 @@ SPEC-004 3차에서 `reviewed`로 돌린 8번의 리뷰 직전 상태(`diff.patc
 `.github/scripts/review_talk.py`이고 표준 라이브러리만 써요.
 
 ```
-review_talk.py material RUN_ID... --out DIR      artifact에서 diff.patch와 요청을 꺼내고 숨은 테스트로 다시 채점 (모델 없음)
+review_talk.py material RUNS_DIR --out DIR       받아 둔 artifact에서 agent에게 보여도 되는 문서만 꺼내고 숨은 테스트로 다시 채점 (모델 없음)
 review_talk.py review --by claude|other ...      한 방향 리뷰 한 번 (가, 다)
 review_talk.py talk REVIEW_DIR ...               "다"의 리뷰를 이어서 대화 (라)
 review_talk.py blind DIR                         방법 이름을 가린 채점용 목록 만들기
@@ -141,8 +141,8 @@ Claude 리뷰 16번과 만든 쪽 세션 최대 16번이에요. 하나에 0.1~0.
 - **모델 없이:** 가짜 agent 두 개로 왕복 횟수 제한, 근거 없는 답 표시, 이어 가기 실패, 비용 합계와 상한에서 멈추기, 이름 가리기를 시험해요. 작업 폴더에 빼기로 한 문서가 없는지도 확인해요.
 - **모델로:** 2단계의 `probe` 한 번과 3·4단계예요. `claude plugin eval`은 쓰지 않아요. plugin이 아니라 측정 스크립트이기 때문이에요.
 
-## 결정 필요
-아래는 추천이고, 이 PR을 병합하면 이대로 확정해요.
+## 결정
+2026-12-25 PR #51 병합으로 정했어요.
 1. **다른 모델:** opencode의 Hy4.1 flash Free예요. 무료이고, 데이터를 보관하지 않고 학습에 쓰지 않는다고 적혀 있어요.
 2. **사용량 상한:** 전체 8달러어치예요.
 3. **장소:** claude-lab이에요. ADR 0005와 다르므로 ADR 0017로 따로 남겨요.

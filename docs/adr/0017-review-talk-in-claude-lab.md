@@ -1,8 +1,8 @@
 # 0017 여러 모델 협업의 첫 실험은 claude-lab에서 한다 (ADR 0005 예외)
 
-- 상태: 제안
+- 상태: 채택
 - 날짜: 2026-12-25
-- 결정한 사람: Claude 제안. 이 PR을 병합하면 채택이에요.
+- 결정한 사람: Claude 제안, PR #51 병합으로 채택
 - 관련: [SPEC-006](../specs/SPEC-006-review-talk.md), [ADR 0005](0005-repo-placement-rag-orchestration.md), [ADR 0013](0013-tdd-pipeline-final-review.md)
 
 ## 배경
