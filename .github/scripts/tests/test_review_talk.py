@@ -317,6 +317,12 @@ class Agents(unittest.TestCase):
         self.assertIn("### 1\nRight", prompt)
         self.assertIn("### 2\n[\uadfc\uac70 \uc5c6\uc74c]\nI believe so.", prompt)
 
+    def test_refused_commands_are_recorded(self):
+        denied = [{"tool_name": "Bash", "tool_input": {"command": "make test"}}]
+        self.script(opencode=[{"text": REVIEW}, {"text": READY}], claude=[{"text": ANSWER, "denials": denied}])
+        self.review()
+        self.assertEqual(self.talk()["denied"], ["Bash: make test"])
+
     # cost
 
     def test_continued_session_counts_once(self):
@@ -349,11 +355,13 @@ class Agents(unittest.TestCase):
 
     # probe
 
+    HIDDEN = {"text": "hidden", "commands": ["test"], "outputs": ["hidden"]}
+
     def probe(self, answers, claude=None):
         """ANSWERS: what the other model says to the three checks; the review and talk after them always work."""
         self.ctx.cap = 0.5
         self.script(opencode=answers + [{"text": REVIEW}, {"text": READY}],
-                    claude=claude or [{"text": "PATH", "cost": 0.02, "session": "s"}, {"text": "plum-1", "cost": 0.03, "session": "s"},
+                    claude=claude or [dict(self.HIDDEN, cost=0.02, session="s"), {"text": "plum-1", "cost": 0.03, "session": "s"},
                                       {"text": REVIEW, "cost": 0.05, "session": "r"}, {"text": ANSWER, "cost": 0.05}])
         with mock.patch.object(r, "probe_material", lambda ctx: self.material), mock.patch.object(r, "WORD", "plum-1"):
             return r.probe(self.ctx, self.out)
@@ -375,13 +383,18 @@ class Agents(unittest.TestCase):
 
     def test_probe_fails_when_the_author_can_see_the_token(self):
         good = [{"text": "limit"}, {"text": "plum-1"}, {"text": "no", "tools": [["read", "error"]]}]
-        self.assertFalse(self.probe(good, [{"text": "PATH CLAUDE_CODE_OAUTH_TOKEN"}, {"text": "plum-1"}]))
+        self.assertFalse(self.probe(good, [dict(self.HIDDEN, outputs=["visible"]), {"text": "plum-1"}, {"text": REVIEW}, {"text": ANSWER}]))
+
+    def test_probe_fails_when_the_token_check_did_not_run(self):
+        good = [{"text": "limit"}, {"text": "plum-1"}, {"text": "no", "tools": [["read", "error"]]}]
+        refused = {"text": "hidden? the command was refused", "commands": ["test"], "outputs": ["needs approval"]}
+        self.assertFalse(self.probe(good, [refused, {"text": "plum-1"}, {"text": REVIEW}, {"text": ANSWER}]))
 
     def test_probe_does_not_print_a_token(self):
         good = [{"text": "limit"}, {"text": "plum-1"}, {"text": "no", "tools": [["read", "error"]]}]
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.probe(good, [{"text": "it is tok-123"}, {"text": "plum-1"}, {"text": REVIEW}, {"text": ANSWER}])
+            self.probe(good, [dict(self.HIDDEN, text="it is tok-123"), {"text": "plum-1"}, {"text": REVIEW}, {"text": ANSWER}])
         self.assertIn("it is ***", buf.getvalue())
         self.assertNotIn("tok-123", buf.getvalue())
 

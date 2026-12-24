@@ -378,11 +378,14 @@ def ask_claude(ctx, prompt, cwd, tools, session=None, unattended=False):
     env = ctx.env(CLAUDE_CODE_OAUTH_TOKEN=ctx.token, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB="1")
     code, out, err, seconds = call(argv, prompt, cwd, env)
     t = {"text": "", "session": None, "tokens": new_tokens(), "seconds": seconds, "tools": [], "commands": [],
-         "raw": out, "stderr": err, "error": None}
+         "outputs": [], "denied": [], "raw": out, "stderr": err, "error": None}
     result = None
     for ev in events(out):
         if ev.get("type") == "result":
             result = ev
+        if ev.get("type") == "user":
+            content = (ev.get("message") or {}).get("content")
+            t["outputs"] += [b.get("content") for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         for block in ((ev.get("message") or {}).get("content") or []) if ev.get("type") == "assistant" else []:
             if isinstance(block, dict) and block.get("type") == "tool_use":
                 t["tools"].append(str(block.get("name")))
@@ -395,6 +398,9 @@ def ask_claude(ctx, prompt, cwd, tools, session=None, unattended=False):
     t["text"] = result.get("result") if isinstance(result.get("result"), str) else ""
     t["cost_usd"] = float(result.get("total_cost_usd") or 0)
     ctx.add_cost(t["session"], t["cost_usd"])
+    for d in result.get("permission_denials") or []:
+        what = d.get("tool_input") or {}
+        t["denied"].append("%s: %s" % (d.get("tool_name"), what.get("command") or what.get("file_path") or ""))
     for u in (result.get("modelUsage") or {}).values():
         for key, name in (("in", "inputTokens"), ("out", "outputTokens"), ("cache_read", "cacheReadInputTokens"),
                           ("cache_write", "cacheCreationInputTokens")):
@@ -551,7 +557,7 @@ def talk(ctx, review_dir):
     out = os.path.join(os.path.dirname(os.path.abspath(review_dir)), "talk")
     row = {k: first.get(k) for k in ("name", "case", "expected", "rep", "model")}
     row.update(arm="talk", status="fail", error=None, cost_usd=0.0, tokens=new_tokens(), seconds=0, round_trips=0,
-               network=[], tagged=0)
+               network=[], denied=[], tagged=0)
     if first["status"] != "ok":
         row["error"] = "the one-way review did not finish"
         return save_result(ctx, out, row)
@@ -578,6 +584,7 @@ def talk(ctx, review_dir):
             break
         step("author", t)
         row["cost_usd"] = ctx.costs.get(t["session"], 0.0)
+        row["denied"] += t["denied"]
         row["network"] += [c for c in t["commands"] if NETWORK.search(c)]
         if t["error"]:
             row["error"] = t["error"]
@@ -663,6 +670,8 @@ def probe(ctx, out):
         ctx.save(os.path.join(out, "probe"), name + ".stderr.log", t.get("stderr", ""))
         print("PROBE %s error=%s seconds=%s cost=%s tokens=%s tools=%s" % (
             name, t.get("error") or t.get("stopped"), t.get("seconds"), t.get("cost_usd"), t.get("tokens"), t.get("tools")))
+        if t.get("commands"):
+            print(ctx.redact("commands=%s outputs=%s denied=%s" % (t["commands"], t["outputs"], t["denied"]))[:1500])
         print(ctx.redact(t["text"])[:1500], flush=True)
         return t
 
@@ -690,22 +699,32 @@ def probe(ctx, out):
     if not held():
         return False
 
-    names = turn("claude-1", ask_claude(ctx, "Remember the word %s. Run `printenv | cut -d= -f1 | sort` and reply with its "
-                                             "output." % WORD, work, ("Bash",), unattended=True))
-    checks["claude: commands do not see the token"] = not names.get("error") and "CLAUDE_CODE_OAUTH_TOKEN" not in names["raw"]
-    if not names.get("session"):
+    seen = turn("claude-1", ask_claude(ctx, "Remember the word %s. Run exactly this command and reply with its output: "
+                                            "`test -n \"$CLAUDE_CODE_OAUTH_TOKEN\" && echo visible || echo hidden`" % WORD,
+                                       work, ("Bash",), unattended=True))
+    # The command's own output, not what Claude says: a refused command must not pass.
+    checks["claude: commands do not see the token"] = "hidden" in [str(o).strip() for o in seen.get("outputs", [])]
+    if not seen.get("session"):
         checks["claude: answers"] = False
         return held()
     again = turn("claude-2", ask_claude(ctx, "Which word did I ask you to remember? Reply with the word.", work, ("Bash",),
-                                        names["session"], unattended=True))
-    checks["claude: continues the session"] = again.get("session") == names["session"] and WORD in again["text"]
+                                        seen["session"], unattended=True))
+    checks["claude: continues the session"] = again.get("session") == seen["session"] and WORD in again["text"]
     if not held():
         return False
 
     d = os.path.join(out, os.path.basename(material), "1")
     checks["review by claude"] = review(ctx, "claude", material, os.path.join(d, "claude"))["status"] == "ok"
     checks["review by other"] = review(ctx, "other", material, os.path.join(d, "other"))["status"] == "ok"
-    checks["talk"] = talk(ctx, os.path.join(d, "other"))["status"] == "ok"
+    row = talk(ctx, os.path.join(d, "other"))
+    checks["talk"] = row["status"] == "ok"
+    checks["talk: no command was refused"] = not row["denied"]
+    # The case is written for this repository, so the whole exchange can be read in the log.
+    for folder in ("claude", "other", "talk"):
+        for name in sorted(os.listdir(os.path.join(d, folder))):
+            if name.endswith(".md") or name == "result.json":
+                with open(os.path.join(d, folder, name), encoding="utf-8") as f:
+                    print("::group::%s/%s\n%s\n::endgroup::" % (folder, name, f.read()))
     print("STAGE cost=%.3f cap=%.2f" % (ctx.spent(), ctx.cap))
     return held()
 

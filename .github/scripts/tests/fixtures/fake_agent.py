@@ -41,9 +41,11 @@ if name == "claude":
     for i, command in enumerate(step.get("commands", [])):
         out({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "id": "t%d" % i, "name": "Bash", "input": {"command": command}}]}})
-        out({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t%d" % i, "content": "x"}]}})
+        out({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t%d" % i,
+                                                      "content": step.get("outputs", ["x"] * 9)[i]}]}})
     out({"type": "result", "subtype": step.get("subtype", "success"), "is_error": step.get("is_error", False),
          "result": step.get("text", ""), "session_id": session, "total_cost_usd": step.get("cost", 0.1), "num_turns": 1,
+         "permission_denials": step.get("denials", []),
          "modelUsage": {"m": {"inputTokens": usage["input"], "outputTokens": usage["output"]}}})
 else:
     def ev(kind, message, **part):
