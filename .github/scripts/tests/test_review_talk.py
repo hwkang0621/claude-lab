@@ -317,6 +317,15 @@ class Agents(unittest.TestCase):
         self.assertIn("### 1\nRight", prompt)
         self.assertIn("### 2\n[\uadfc\uac70 \uc5c6\uc74c]\nI believe so.", prompt)
 
+    def test_author_may_run_commands_without_being_asked(self):
+        # With the environment scrub on, Claude Code ignores --dangerously-skip-permissions.
+        self.script(opencode=[{"text": REVIEW}, {"text": READY}], claude=[{"text": ANSWER}])
+        self.review()
+        self.talk()
+        argv = self.calls("claude")[0]["argv"]
+        self.assertIn("Bash", argv[argv.index("--allowedTools") + 1].split(","))
+        self.assertNotIn("--dangerously-skip-permissions", argv)
+
     def test_refused_commands_are_recorded(self):
         denied = [{"tool_name": "Bash", "tool_input": {"command": "make test"}}]
         self.script(opencode=[{"text": REVIEW}, {"text": READY}], claude=[{"text": ANSWER, "denials": denied}])

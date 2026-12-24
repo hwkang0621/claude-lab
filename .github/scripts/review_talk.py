@@ -372,7 +372,8 @@ def ask_claude(ctx, prompt, cwd, tools, session=None, unattended=False):
     argv = ["claude", "-p", "--model", ctx.claude_model, "--tools", ",".join(tools), "--strict-mcp-config",
             "--max-budget-usd", "%.2f" % min(left, CALL_CAP), "--output-format", "stream-json", "--verbose"]
     if unattended:
-        argv.append("--dangerously-skip-permissions")
+        # By name: with the scrub below, Claude Code ignores --dangerously-skip-permissions and refuses most commands.
+        argv += ["--allowedTools", ",".join(tools)]
     if session:
         argv += ["--resume", session]
     env = ctx.env(CLAUDE_CODE_OAUTH_TOKEN=ctx.token, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB="1")
