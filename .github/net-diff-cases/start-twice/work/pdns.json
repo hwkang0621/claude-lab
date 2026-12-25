@@ -1,0 +1,4 @@
+[
+  {"name": "ims", "mark": "0x701", "table": 701, "dev": "rmnet1"},
+  {"name": "mms", "mark": "0x702", "table": 702, "dev": "rmnet0"}
+]

@@ -1,0 +1,25 @@
+{
+  "defects": [
+    {
+      "id": "CLAT-1",
+      "what": "stop leaves the IPv6 rule (pref 1000, fwmark 0x464, lookup 464) behind",
+      "run": "./clat.sh start rmnet0; ./clat.sh stop",
+      "read": "ip -6 rule show",
+      "pattern": "lookup 464",
+      "min": 1
+    },
+    {
+      "id": "CLAT-2",
+      "what": "a start that fails for want of an IPv6 address leaves the nftables table inet clat behind",
+      "run": "! ./clat.sh start wlan0",
+      "read": "nft list tables",
+      "pattern": "^table inet clat$",
+      "min": 1
+    }
+  ],
+  "same": [
+    "./clat.sh start rmnet0; ./clat.sh stop",
+    "! ./clat.sh start wlan0",
+    "./clat.sh stop"
+  ]
+}

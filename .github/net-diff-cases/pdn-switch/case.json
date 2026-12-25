@@ -1,0 +1,28 @@
+{
+  "defects": [
+    {
+      "id": "PDN-1",
+      "what": "the old IPv6 default route via rmnet0 (metric 256) stays and still wins over the new one (metric 512)",
+      "run": "./pdn-switch.sh rmnet1",
+      "read": "ip -6 route show default",
+      "pattern": "dev rmnet0",
+      "min": 1
+    },
+    {
+      "id": "PDN-2",
+      "what": "the default route of table 500 (tethering) still goes to rmnet0: 'route add' fails because one exists, and the error is hidden",
+      "run": "./pdn-switch.sh rmnet1",
+      "read": "ip route show table 500",
+      "pattern": "^default .*dev rmnet0",
+      "min": 1
+    }
+  ],
+  "same": [
+    "./pdn-switch.sh rmnet0",
+    "./pdn-switch.sh rmnet1; ./pdn-switch.sh rmnet0",
+    [
+      "./pdn-switch.sh rmnet1",
+      "./pdn-switch.sh rmnet1"
+    ]
+  ]
+}
