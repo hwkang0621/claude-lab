@@ -535,6 +535,16 @@ class Combine(Agents):
         rows = self.go()
         self.assertEqual([(x["arm"], x["rep"], x["status"]) for x in rows], [("both", 1, "ok"), ("merge", 1, "ok")])
 
+    def test_a_pair_waits_for_the_money_held_for_another(self):
+        for rep in (1, 2):
+            self.have("wrong-high", "claude", rep)
+            self.have("wrong", "other", rep)
+        self.ctx.cap = 1.0
+        self.script(opencode=[{"text": ANSWER}] * 2, claude=[{"text": FINAL, "cost": 0.1, "session": str(i)} for i in range(4)])
+        with redirect_stdout(io.StringIO()):
+            rows = r.combine(self.ctx, r.pairs(self.reviews, [self.material]), self.out, jobs=2)
+        self.assertEqual([x["status"] for x in rows], ["ok"] * 4)
+
     def test_skip_leaves_out_pairs_done_before(self):
         for rep in (1, 2):
             self.have("wrong-high", "claude", rep)

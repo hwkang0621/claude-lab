@@ -861,11 +861,14 @@ def both(ctx, pair, out):
 def combine(ctx, todo, out, skip=0, jobs=1):
     """`both` and then `merge` for each pair. Stops when the other model fails, before Claude is paid for a pair that
     cannot be compared, and starts no pair that the money left may not finish."""
-    rows, lock, state = [], threading.Lock(), {"active": 0, "stop": False}
+    rows, lock, state = [], threading.Condition(), {"active": 0, "stop": False}
 
     def one(pair):
         with lock:
-            if state["stop"] or ctx.left() < PAIR_COST * (state["active"] + 1):
+            # Money held for the pairs under way may come back, so wait for them before giving up.
+            while state["active"] and not state["stop"] and ctx.left() < PAIR_COST * (state["active"] + 1):
+                lock.wait()
+            if state["stop"] or ctx.left() < PAIR_COST:
                 return
             state["active"] += 1
         try:
@@ -881,6 +884,7 @@ def combine(ctx, todo, out, skip=0, jobs=1):
         finally:
             with lock:
                 state["active"] -= 1
+                lock.notify_all()
 
     with ThreadPoolExecutor(jobs) as pool:
         for f in [pool.submit(one, p) for p in todo[skip:]]:
