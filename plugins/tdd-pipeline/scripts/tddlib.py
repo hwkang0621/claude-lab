@@ -4,6 +4,7 @@ Run state lives in the work folder:
 
     .tdd/current            id of the active run
     .tdd/mode               optional default mode for new runs (single, reviewed, subagent, locked, lean)
+    .tdd/second-reviewer    optional opencode model that also reviews in reviewed mode (see second_review.py)
     .tdd/<run-id>/phase     current step; hooks do nothing when it is done or blocked
     .tdd/<run-id>/NN-*.md   hand-off documents with a YAML front matter (see skills/tdd-pipeline/handoff.md)
 
@@ -266,6 +267,21 @@ def write_doc(path, front, body=""):
         f.write(text)
 
 
+def write_review(path, key, message):
+    """Save the review a reviewer ended with: its last front matter block that opens with KEY, and what follows."""
+    lines = [l.rstrip() for l in message.splitlines()]
+    # An earlier "---" can be a rule.
+    starts = [i for i in range(len(lines) - 1)
+              if lines[i].strip() == "---" and lines[i + 1].strip().startswith(key + ":")]
+    text = "\n".join(l for l in lines[starts[-1]:] if l.strip() != "```") if starts else ""
+    if parse_front_matter(text)[0].get(key):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.rstrip("\n") + "\n")
+    else:
+        # No front matter: keep the words, mark the verdict unknown so the skill asks the agent again or stops.
+        write_doc(path, {key: "unknown"}, message.strip()[:4000])
+
+
 # ---------------------------------------------------------------- run state
 
 def project_dir(hook_input=None, root=None):
@@ -323,6 +339,11 @@ def active_run(root):
 def run_mode(run):
     mode = read_doc(os.path.join(run, "00-task.md")).get("mode")
     return mode if mode in MODES else DEFAULT_MODE
+
+
+def second_reviewer(run):
+    """The opencode model that also reviews this run, or None."""
+    return read_doc(os.path.join(run, "00-task.md")).get("second_reviewer") or None
 
 
 def guard_enabled(mode):
