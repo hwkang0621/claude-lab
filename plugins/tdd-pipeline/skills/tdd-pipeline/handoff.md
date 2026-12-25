@@ -6,7 +6,7 @@ hand-off documents refer to them by ID.
 
 | File | Written by | Front matter | Body | Max |
 |---|---|---|---|---|
-| `00-task.md` | `state.py start` | `goal`, `mode`, `spec_dir`, `build_command`, `test_command`, optional `test_patterns` | the request, word for word | 60 lines |
+| `00-task.md` | `state.py start` | `goal`, `mode`, `spec_dir`, `build_command`, `test_command`, optional `test_patterns` and `second_reviewer` | the request, word for word | 60 lines |
 | `01-design.md` | designer | `stage`, `status` (ready/blocked), `spec_files`, `criteria` (id, change, test_hint), `files` (at most 3 in the role-split modes; single and reviewed list every file), `functions`, `new_functions`, `build_command`, `test_command` | cause, change, what not to change | 120 lines |
 | `02-design-review.md` | design-reviewer, saved by the SubagentStop hook | `verdict` (approve/revise), `issues` | one reason per issue | 40 lines |
 | `spec-trace.md` | `spec_trace.py` | `added`, `changed`, `removed`, `deleted_without_mark`, `reused`, `retest`, `uncovered` | fixed note | |
@@ -15,12 +15,14 @@ hand-off documents refer to them by ID.
 | `05-test-result.md` | `run_tests.py green` (the SubagentStop hook in locked and lean) | `status` (pass/fail), `round`, `failed`, `regressions`, `restored_tests`, `logs` | first failure, at most 40 lines | 60 lines |
 | `05-test-check.md` | test-checker (subagent mode), saved by the hook | `status`, `failed` | failing output | 60 lines |
 | `05-test-check-red.md` | the hook, from the first test-checker run in the red phase (subagent mode); also writes `red` into `03-tests.md` | `status`, `failed` | failing output | 60 lines |
-| `06-code-review.md` | code-reviewer, or final-reviewer in reviewed mode; saved by the hook | `verdict` (ready/fix/rework) | `file:line — problem — how to fix` | 60 lines |
+| `06-code-review.md` | code-reviewer, or final-reviewer in reviewed mode; saved by the hook. With a second reviewer: review-merger, or a copy of `06-review-1.md` when the second review failed | `verdict` (ready/fix/rework), `second_review` (`failed: <reason>`) | `file:line — problem — how to fix`; merged: also which review said it, `dropped:` and `undecided:` | 60 lines |
+| `06-review-1.md`, `06-review-2.md` | with a second reviewer: final-reviewer (saved by the hook), and the other model (saved by `second_review.py`) | `verdict` | as above | 60 lines |
 
 Other files in the run folder: `phase` (current step), `counters.json` (rounds, blocked and restored test
 edits), `spec-base/` (the spec as it was at the start), `tests.sha256` and `snapshot/` (the locked tests),
 `rejected/` (test files added during the fix), `diff.patch` (what the reviewer read), `diff-after-review.patch`
-(if the diff is written again after the review), `logs/` (full output).
+(if the diff is written again after the review), `second-review.json` (state of the background review), `logs/`
+(full output).
 
 ## Spec files
 
@@ -51,7 +53,7 @@ Built objects and binaries are not test files.
 | `locked` | 4 | designer, design-reviewer, test-writer, implementer, code-reviewer | yes |
 | `lean` | 5 | designer, test-writer, implementer | yes |
 | `single` (default) | 2 | none, one context | yes (by phase) |
-| `reviewed` | 6 | final-reviewer, after the tests pass | yes (by phase) |
+| `reviewed` | 6 | final-reviewer, after the tests pass; with a second reviewer also review-merger | yes (by phase) |
 | `subagent` | 3 | designer, design-reviewer, implementer (tests, then fix), test-checker, code-reviewer | no |
 
 Configuration 1 of SPEC-004 is the plugin turned off. Pick a mode for a project with `echo lean > .tdd/mode`.

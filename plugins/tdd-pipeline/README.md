@@ -41,7 +41,7 @@ behind.
   not the author's design notes. If it finds something, the session fixes tests and code once more. On four
   harder cases it caught two real errors that the locked tests let through and missed the same two in the other
   repeat ([ADR 0013](../../docs/adr/0013-tdd-pipeline-final-review.md)). Use it for changes that are costly to
-  get wrong; "ready" is not proof.
+  get wrong; "ready" is not proof. Another model can review as well, see below.
 - `locked`: role-split agents (designer, design-reviewer, test-writer, implementer, code-reviewer), each in a
   fresh context, with the same lock and scripts. A SubagentStop hook runs the tests when the implementer stops
   and sends failures back.
@@ -51,18 +51,48 @@ behind.
 
 Set one with `echo locked > .tdd/mode` in the project, or name it in the request.
 
+## A second reviewer on another model
+
+In `reviewed` mode another model can review the same change through [opencode](https://opencode.ai) 2. It and
+Claude do not see each other's review; a fresh Claude agent then checks both in the code and makes one list.
+Findings it leaves out stay in the list with the reason.
+
+```
+mkdir -p .tdd
+echo reviewed > .tdd/mode
+echo myprovider/my-model > .tdd/second-reviewer    # as `opencode models` prints it
+```
+
+or name the model in the request. There is no default: **the code goes to the model you name**, so name one that
+may see it. `--second-reviewer none` leaves it out for one run.
+
+- **What it sees:** a copy of the project made for the review (tracked files and new files git does not ignore),
+  the request, the spec and the diff. Not the author's notes, and not files git ignores.
+- **What it may do:** read, grep and glob in that copy. If another tool ran, the review is thrown away.
+- **When it fails** (error, usage limit, no verdict, more than 900 seconds; `TDD_SECOND_REVIEW_TIMEOUT` changes
+  that): the run goes on with Claude's review, and the report and `second_review=failed` say so.
+- **What it costs:** the other model's review and one more Claude agent, about as much as Claude's review again.
+
+Why it works this way: on eight reviews of diffs with a known error, a free model caught four and Claude two at
+effort `high`; on correct diffs the free model also reported two errors that were none. Merging lost nothing that either had
+caught and dropped both false ones. Letting the two models talk first gave the same result and took longer
+([ADR 0018](../../docs/adr/0018-other-model-review-option.md)). The numbers are small and from one model, so
+measure the model you use before you rely on it.
+
 ## Requirements
 
 - Python 3 (standard library only) on PATH as `python3`, `python` or `py -3`; the hooks start it through
   `scripts/py.sh`, which needs bash (Git Bash on Windows; not tried on Windows yet).
 - git, for the diff the code reviewer reads.
+- opencode 2 with a model it can reach, only for a second reviewer. Tried with 2.6.7 on Linux.
 - The project's own build and test commands; the designer finds them or you give them in the request.
 
 ## Scripts
 
 All in `scripts/`, run with `python3 -I`: `state.py` (run state, phase, diff, report), `run_tests.py`
 (red and green checks), `snapshot_tests.py` (lock and restore tests), `spec_trace.py` (criteria to tests),
-`guard_tests.py` (PreToolUse hook), `subagent_stop.py` (SubagentStop hook). Unit tests:
+`second_review.py` (the review by another model), `guard_tests.py` (PreToolUse hook), `subagent_stop.py`
+(SubagentStop hook). Unit tests:
 `python3 -I tests/test_<name>.py` (CI runs them in `validate.yml`).
 
 ## Cases
