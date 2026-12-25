@@ -26,7 +26,6 @@ on:
       used_usd:
         description: "Claude cost of the earlier probe, wrong and right runs, in USD (all together stay within 8)"
         default: "0"
-
       claude_effort:
         description: "wrong and right only: review with Claude alone at this effort level; empty = the whole comparison"
         type: choice
