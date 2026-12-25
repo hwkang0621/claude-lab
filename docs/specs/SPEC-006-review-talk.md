@@ -60,6 +60,7 @@ review_talk.py review MATERIAL --by claude|other 한 방향 리뷰 한 번 (가,
 review_talk.py talk REVIEW_DIR                   "다"의 리뷰를 이어서 대화 (라)
 review_talk.py probe                             2단계 연결 확인
 review_talk.py stage wrong|right MATERIALS       한 단계 전체: 결과마다 가, 다, 라를 두 번씩
+                 --claude-only --effort high     "가"만, Claude의 effort를 정해서
 review_talk.py blind DIR                         방법 이름을 가린 채점용 목록 만들기
 review_talk.py summary DIR                       표와 합계
 ```
@@ -217,6 +218,17 @@ Claude 리뷰 16번과 만든 쪽 세션 최대 16번이에요. 하나에 0.1~0.
 판단 기준을 위에서부터 보면 네 번째 줄, "다"의 두 번 합친 결과가 "나"보다 많음이 처음 맞아요. **대화는 빼고, 다른 모델의 리뷰만 선택지로 둬요.** 결정은 [ADR 0018](../adr/0018-other-model-review-option.md)에 남겨요.
 
 쓴 Claude 사용량은 모두 3.4달러어치예요(2단계 0.27, 3단계 1.95, 4단계 1.16).
+
+### 추가 측정: Claude의 effort 올리기 (2026-12-25, PR #55)
+Claude가 짧게 읽어서 놓쳤는지 보려고 사용자가 요청했어요("effort는 high로 해서 그럼 다시 측정해줘"). 3단계의 "가"는 effort를 정하지 않아 Sonnet 5.5의 기본값인 `medium`이었어요. 모델, 지시문, 재료, 횟수, 채점은 그대로 두고 effort만 `high`로 바꿔 `wrong`의 "가"만 다시 돌려요. 상한은 2달러어치예요.
+
+결과를 보기 전에 이렇게 읽기로 했어요. "다"의 값은 한 번에 잡음 4, 두 번 합쳐 잡음 3이에요.
+
+| `high`의 두 번 합쳐 잡음 (4개 중) | 읽는 법 |
+|---|---|
+| 3 이상 | effort만 올려도 비슷해요. 먼저 effort를 올리고, 다른 모델은 그다음 선택지예요 |
+| 1~2 | effort도 도움이 되지만 다른 모델만큼은 아니에요. ADR 0018을 그대로 두고 effort를 함께 적어요 |
+| 0 | effort 때문이 아니에요. ADR 0018 그대로예요 |
 
 ## 확인하지 못하고 남은 것
 - 두 번째 왕복. 다른 모델이 한 번도 되묻지 않아 가짜 agent로만 시험했어요.
