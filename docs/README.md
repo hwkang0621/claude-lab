@@ -21,7 +21,7 @@
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013)
 - [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (확정, 3단계까지 구현)
 - [SPEC-006 review-talk: 다른 모델과 묻고 답하는 리뷰가 오류를 더 잡는지 재기](specs/SPEC-006-review-talk.md) (구현됨, 결정은 ADR 0018)
-- [SPEC-007 design-talk: 설계에서 다른 모델과 대화하면 빠진 조건을 더 채우는지 재기](specs/SPEC-007-design-talk.md) (초안)
+- [SPEC-007 design-talk: 설계에서 다른 모델과 대화하면 빠진 조건을 더 채우는지 재기](specs/SPEC-007-design-talk.md) (확정)
 
 ### ADR
 - [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
