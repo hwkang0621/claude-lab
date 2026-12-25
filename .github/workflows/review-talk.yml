@@ -1,13 +1,14 @@
 name: review-talk
 
 # SPEC-006: does a reviewer on another model, or one that can ask the author back, find more?
-# Started by hand from the Actions tab; owner only (ADR 0002). On a pull request the labels "talk-material" and
-# "talk-probe" start those two, so that they can be tried before the merge.
+# Started by hand from the Actions tab; owner only (ADR 0002). On a pull request the labels "talk-material",
+# "talk-probe" and "talk-summary" start those three, so that they can be tried before the merge.
 #
 # - material: no model. Takes the eight reviewed runs of SPEC-004's third measurement from their artifacts (gone
 #   after 2027-01-21), scores each pre-review state again with its hidden test, and keeps them for 90 days.
 # - probe: does opencode run here signed out, continue a session and stay read-only; what does a review cost.
 # - wrong, right: the measurement on the four diffs with a known error, and on the four without.
+# - summary: no model. Puts the names back on the blind grades in docs/specs/SPEC-006/ and prints the numbers.
 
 on:
   pull_request:
@@ -17,7 +18,7 @@ on:
       stage:
         description: "SPEC-006 stage"
         type: choice
-        options: [probe, wrong, right, material]
+        options: [probe, wrong, right, material, summary]
         default: probe
       cap_usd:
         description: "Claude cost cap in USD; empty = the stage's own (probe 0.5, wrong 4, right 4)"
@@ -92,7 +93,7 @@ jobs:
   agents:
     if: >-
       github.actor == github.repository_owner &&
-      ((github.event_name == 'workflow_dispatch' && inputs.stage != 'material') ||
+      ((github.event_name == 'workflow_dispatch' && inputs.stage != 'material' && inputs.stage != 'summary') ||
        (github.event.label.name == 'talk-probe' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.event.pull_request.user.login == github.repository_owner))
@@ -175,3 +176,32 @@ jobs:
           path: ${{ runner.temp }}/out/
           if-no-files-found: ignore
           retention-days: 90
+
+  summary:
+    if: >-
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && inputs.stage == 'summary') ||
+       (github.event.label.name == 'talk-summary' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download the graded runs
+        # runs.txt: one "<stage> <run id>" per line.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          while read -r stage run; do
+            case "$stage" in wrong|right) ;; *) echo "::error::bad stage"; exit 1;; esac
+            case "$run" in *[!0-9]*|"") echo "::error::bad run id"; exit 1;; esac
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "review-talk-$stage-$run" --dir "$RUNNER_TEMP/all/$stage"
+          done < docs/specs/SPEC-006/runs.txt
+      - name: Summary
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/review_talk.py summary "$RUNNER_TEMP/all" --grades docs/specs/SPEC-006 | tee -a "$GITHUB_STEP_SUMMARY"
