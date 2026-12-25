@@ -30,7 +30,9 @@ formats are in `handoff.md` beside this file; you do not need to read it to run 
   only the front matter of each hand-off document.
 - Call agents by their full name: `tdd-pipeline:designer`, `tdd-pipeline:design-reviewer`,
   `tdd-pipeline:test-writer`, `tdd-pipeline:implementer`, `tdd-pipeline:code-reviewer`,
-  `tdd-pipeline:test-checker`, `tdd-pipeline:final-reviewer`.
+  `tdd-pipeline:test-checker`, `tdd-pipeline:final-reviewer`, `tdd-pipeline:review-merger`.
+- Call every agent in the foreground (`run_in_background: false`): the next step needs what it writes. Never schedule
+  a wake-up; no step needs one, and a leftover one keeps the session open after the run is done.
 - Set the phase before each step (`python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" phase <name>`); the hooks use it.
 - Stop at the first limit you reach with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish --blocked "<reason>"`, and tell the user
   the reason. Do not work around a limit yourself.
@@ -46,6 +48,11 @@ EOF
 Pass `--build` and `--test` only when the user gave the commands. Keep `run_dir` and `mode` from the JSON
 it prints. The mode comes from `.tdd/mode` in the project (default `single`); when the user names one, pass
 `--mode <name>`: `single` (default), `reviewed`, `locked`, `lean`, `subagent`. Follow the section for the mode.
+
+When the user asks for a review by another model too and names it, pass `--second-reviewer <provider/model>` with
+`--mode reviewed`; without a name, ask for it and do not pick one, since the code goes to that model. A project
+can keep the name in `.tdd/second-reviewer`; `--second-reviewer none` leaves it out for one run. If the JSON
+holds `second_reviewer`, follow "With a second reviewer" in section 4.
 
 ## 2. locked and lean (role-split agents)
 
@@ -124,6 +131,28 @@ blocked):
 8. Phase `fix`: change the source only, then `run_tests.py green`; at most 2 rounds. There is no second review.
 9. `state.py finish`.
 
+### With a second reviewer
+
+Two reviewers read the change without knowing of each other, and a third agent makes one list of the two. Do this
+in place of the agent call in step 6, after `state.py diff` and phase `review`:
+
+a. `python3 "${CLAUDE_SKILL_DIR}/../../scripts/second_review.py" start`. It returns at once; the other model
+   works in the background.
+b. Agent `tdd-pipeline:final-reviewer` with the sentence of step 6. This time its review is `06-review-1.md`; ask
+   once more if its verdict is `unknown`.
+c. `python3 "${CLAUDE_SKILL_DIR}/../../scripts/second_review.py" wait`. While it says `running`, run it again: a
+   call waits 90 seconds, and the script stops the review itself at its time limit. Do nothing else meanwhile, above
+   all no fixing from `06-review-1.md`: `state.py phase` refuses to leave the review until the two are one list.
+   - `ok`: Agent `tdd-pipeline:review-merger`: "Run folder: <run_dir>. Merge the two reviews." If the verdict in
+     `06-code-review.md` is `unknown`, ask once more; still `unknown`: `second_review.py alone --reason "the merge
+     gave no list"`.
+   - `failed`: `06-code-review.md` now holds Claude's review alone. Do not merge and do not start it again.
+   - `error` here or in a: `second_review.py alone --reason "<the error>"`.
+
+Then go on with the verdict in `06-code-review.md` as in step 6. A finding under `dropped:` needs nothing. Look at
+one under `undecided:` in the code yourself; if you cannot settle it, leave the code as it is and name it in the
+report.
+
 ## 5. subagent (common subagent setup, configuration 3)
 
 This mode reproduces a common subagent setup for measurement: no test lock, no test script, and you may
@@ -137,4 +166,5 @@ then phase `tests` and Agent `tdd-pipeline:implementer` asked to write the tests
 
 `state.py finish` prints one line that starts with `TDD RESULT`. Reply with that line exactly as printed, then
 two or three sentences: what was wrong, which files changed (`changed_files` in `04-impl.md`), and anything the code review
-left open. If the run was blocked, say at which step and why, and what the user can decide.
+left open. With a second reviewer, say whether both reviews came in; if `second_review=failed`, say that only Claude
+reviewed the change, and why. If the run was blocked, say at which step and why, and what the user can decide.

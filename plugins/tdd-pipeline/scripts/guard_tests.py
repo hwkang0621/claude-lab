@@ -155,7 +155,7 @@ def main():
         return 0
     role = tddlib.role_of(data.get("agent_type"))
     if role != "main" and role not in ("designer", "design-reviewer", "test-writer", "implementer",
-                                       "code-reviewer", "final-reviewer", "test-checker"):
+                                       "code-reviewer", "final-reviewer", "review-merger", "test-checker"):
         return 0  # another plugin's or a built-in agent
     phase = tddlib.read_phase(run)
     spec_dir = str(tddlib.read_doc(os.path.join(run, "00-task.md")).get("spec_dir") or "specs")

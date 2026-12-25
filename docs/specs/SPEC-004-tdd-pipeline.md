@@ -131,6 +131,7 @@ plugins/tdd-pipeline/
   agents/code-reviewer.md
   agents/test-checker.md        # 3번 구성 측정용
   agents/final-reviewer.md      # 6번 구성의 독립 리뷰
+  agents/review-merger.md       # 다른 모델의 리뷰를 더했을 때 두 리뷰를 하나로
   skills/tdd-pipeline/SKILL.md  # 진행 순서, 반복 상한, 단계별로 부를 agent
   skills/tdd-pipeline/handoff.md  # 넘기는 문서 형식(길어서 따로)
   hooks/hooks.json              # PreToolUse 테스트 보호, SubagentStop 테스트 실행
@@ -464,6 +465,38 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - 오류 네 번 중 두 번을 잡았어요. 오류가 난 케이스가 두 개뿐이라 비율로 말할 수는 없지만, "리뷰가 통과시켰으니 맞다"고 볼 수 없다는 것은 분명해요.
 - 자연스럽게 난 오류가 네 번 있어서, 일부러 틀린 수정을 보여 주는 실행은 하지 않았어요.
 - 결정은 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md)에 있어요(2026-12-22 사용자가 "선택지로 두기").
+
+## 다른 모델도 함께 리뷰하기(2026-12-25, tdd-pipeline 0.4.0)
+[ADR 0018](../adr/0018-other-model-review-option.md)의 선택지예요. `reviewed` 모드에서 모델 이름을 적었을 때만 켜지고, 기본은 지금처럼 Claude 리뷰 하나예요.
+
+**고르는 법:** 프로젝트의 `.tdd/second-reviewer`에 opencode 모델 이름(`provider/model`)을 적거나 요청에서 말해요. 기본 모델은 없어요. 코드가 그 모델로 가기 때문에 이름을 꼭 사람이 정해요. `state.py start`가 이름 형식, opencode 2가 있는지를 먼저 확인해서, 일을 다 한 뒤에 멈추는 일이 없게 해요.
+
+**순서**
+1. `second_review.py start`가 다른 모델의 리뷰를 뒤에서 시작해요.
+2. 그동안 `final-reviewer`가 리뷰해요. 둘은 서로의 리뷰를 보지 않고, 같은 지시문을 받아요.
+3. `second_review.py wait`로 기다려요. 한 번에 90초까지 기다리고 끝나지 않았으면 `running`이라고 답해서, 명령 시간 제한에 걸리지 않아요.
+4. 새 agent `review-merger`가 두 리뷰를 코드에서 확인하고 `06-code-review.md` 하나로 합쳐요. 뺀 지적은 이유와 함께 `dropped:`에, 정하지 못한 것은 `undecided:`에 남겨요.
+
+**지키는 것**
+| 걱정 | 막는 방법 |
+|---|---|
+| 느림 | 뒤에서 돌리고 900초에 멈춰요. `TDD_SECOND_REVIEW_TIMEOUT`으로 바꿔요 |
+| 실패를 "문제 없음"으로 읽음 | 오류, 한도, 시간 초과, 결론(`verdict`) 없는 답은 모두 실패예요. Claude 리뷰만으로 이어 가고 `06-code-review.md`와 `TDD RESULT` 줄에 실패를 적어요 |
+| 만든 쪽의 생각이 새어 들어감 | 프로젝트 밖에 만든 사본에서 리뷰해요. `.tdd/`에서는 요청과 diff만 넣어요 |
+| 보여 주면 안 되는 파일 | git이 무시하는 파일은 사본에 넣지 않아요 |
+| 코드를 바꾸거나 명령을 돌림 | 읽기, grep, glob만 열어요. 다른 도구가 돌았으면 그 리뷰는 버려요 |
+
+**SPEC-006 때와 다른 점:** 두 리뷰어에게 "확인하지 못한 가정"을 적으라는 줄은 넣지 않았어요. `reviewed` 모드의 지시문을 그대로 쓰기 위해서예요. 합치는 agent는 두 리뷰에 없던 문제를 찾으면 `[new]`로 적을 수 있어요.
+
+`final-reviewer`의 effort도 `high`로 올렸어요. SPEC-006에서 기본값 `medium`은 8번 중 0번, `high`는 2번 잡았고 사용량은 약 20% 늘었어요. 근거가 얇아서, 나빠지면 이 줄만 되돌려요.
+
+**확인:** 정해 둔 답만 내는 시험용 프로그램으로 opencode를 대신한 시험과, 진짜 opencode 2.6.7에 정해 둔 답을 붙인 시험이에요. 사용자 설정이 모든 권한을 열어 두어도 셸, 쓰기, 사본 밖 읽기가 막히는 것을 봤어요.
+
+**진짜 모델로 한 번(실행 51724029211, `iproute2-unpadded-last-message`, 다른 모델은 `opencode/hy4-flash-free`):** `TDD RESULT status=pass red=yes rounds=5 … review=fix mode=reviewed second_review=ok`. 숨은 시험은 리뷰 전 실패, 리뷰를 반영한 뒤 통과였어요. 마지막 머리글 중간에서 잘린 메시지를 오류로 알리지 않는 문제인데, 다른 모델만 찾았고 Claude 리뷰에는 없었어요. 합치는 agent가 그 지적을 남겼어요. 다른 모델의 리뷰는 145초, Claude 사용량은 전부 0.71달러어치였어요. 한 번이라 "늘 잡는다"는 뜻은 아니에요.
+
+이 실행에서 찾아 고친 것 두 가지예요. 고친 뒤 진짜 모델로 다시 돌리지는 않았어요.
+- **합치기 전에 고치기 시작함:** 주 세션이 Claude 리뷰만 보고 먼저 고쳤어요. 이제 합친 목록이 없으면 `state.py phase`가 다음 단계로 넘어가기를 거절해요.
+- **끝난 뒤 헛기다림:** 일은 5분쯤에 끝났는데, 주 세션이 리뷰어를 뒤에서 돌리며 20분 뒤 알림을 걸어 두어 실행이 22분 걸렸어요. agent는 앞에서 부르고 알림은 걸지 말라고 skill에 적었어요. 이것은 지시문이라 코드로 막히지는 않아요.
 
 ## 2차 전에 고친 것(2026-12-22, tdd-pipeline 0.1.2)
 4단계 1차(PR #37)에서 숨은 테스트는 통과했는데 4번 구성이 blocked로 끝난 두 번과, 3번 구성의 red가 남지 않던 것을 고쳤어요(2026-12-22 사용자가 "먼저 고치기").

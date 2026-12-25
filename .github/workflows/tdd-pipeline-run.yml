@@ -33,6 +33,9 @@ on:
       max_budget_usd:
         description: "Cost cap for the run; empty = 6 with the plugin, 3 without (SPEC-004 decision 4)"
         default: ""
+      second_reviewer:
+        description: "reviewed only: opencode model that also reviews, e.g. opencode/hy4-flash-free; empty = none"
+        default: ""
 
 permissions:
   contents: read
@@ -98,11 +101,14 @@ jobs:
           IN_CASE: ${{ inputs.case || 'mtu-trailing-chars' }}
           IN_CONFIG: ${{ inputs.config || 'locked' }}
           IN_BUDGET: ${{ inputs.max_budget_usd }}
+          IN_SECOND: ${{ inputs.second_reviewer }}
         run: |
           set -eu
           case "$IN_CASE" in *[!a-z0-9-]*|"") echo "::error::bad case"; exit 1;; esac
           [ -f "plugins/tdd-pipeline/cases/$IN_CASE/case.json" ] || { echo "::error::no case $IN_CASE"; exit 1; }
           case "$IN_CONFIG" in locked|subagent|plain|single|lean|reviewed) ;; *) echo "::error::bad config"; exit 1;; esac
+          case "$IN_SECOND" in *[!A-Za-z0-9./:_-]*) echo "::error::bad second_reviewer"; exit 1;; esac
+          if [ -n "$IN_SECOND" ] && [ "$IN_CONFIG" != reviewed ]; then echo "::error::second_reviewer needs reviewed"; exit 1; fi
           budget=$IN_BUDGET
           if [ -z "$budget" ]; then
             if [ "$IN_CONFIG" = plain ]; then budget=3; else budget=6; fi
@@ -112,6 +118,7 @@ jobs:
             echo "CASE=$IN_CASE"
             echo "CONFIG=$IN_CONFIG"
             echo "BUDGET=$budget"
+            echo "SECOND=$IN_SECOND"
             echo "CASE_DIR=$GITHUB_WORKSPACE/plugins/tdd-pipeline/cases/$IN_CASE"
             echo "WORK=$RUNNER_TEMP/work"
             echo "OUT=$RUNNER_TEMP/out"
@@ -131,6 +138,12 @@ jobs:
         run: |
           npm install -g @anthropic-ai/claude-code
           claude --version
+      - name: Install opencode
+        if: env.SECOND != ''
+        # The version second_review.py was tried with.
+        run: |
+          npm install -g @opencode/cli@2.6.7
+          opencode --version
       - name: Prepare the work folder
         run: |
           set -eu
@@ -139,6 +152,7 @@ jobs:
           if [ "$CONFIG" != plain ]; then
             mkdir -p "$WORK/.tdd"
             echo "$CONFIG" > "$WORK/.tdd/mode"
+            if [ -n "$SECOND" ]; then echo "$SECOND" > "$WORK/.tdd/second-reviewer"; fi
           fi
       - name: Run claude -p
         id: claude

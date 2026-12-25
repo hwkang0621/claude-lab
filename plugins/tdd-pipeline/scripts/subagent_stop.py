@@ -3,8 +3,9 @@
 
 Does nothing unless a run is active. Then, by agent:
 
-- design-reviewer, code-reviewer, final-reviewer, test-checker: these agents are read-only, so the hook saves the review they
-  end with (front matter + short list) as 02-design-review.md, 06-code-review.md or 05-test-check.md.
+- design-reviewer, code-reviewer, final-reviewer, review-merger, test-checker: these agents are read-only, so the
+  hook saves the review they end with (front matter + short list) as 02-design-review.md, 06-code-review.md or
+  05-test-check.md. With a second reviewer the final-reviewer's goes to 06-review-1.md instead.
   The test-checker's first run in the red phase is also kept as 05-test-check-red.md and written into
   03-tests.md as red (yes for fail, no for pass), so the subagent mode reports red like the other modes.
 - implementer, in locked and lean mode, in the implement phase: runs run_tests.py green. When the tests fail
@@ -24,6 +25,7 @@ import tddlib  # noqa: E402
 REVIEW_DOCS = {"design-reviewer": ("02-design-review.md", "verdict"),
                "code-reviewer": ("06-code-review.md", "verdict"),
                "final-reviewer": ("06-code-review.md", "verdict"),
+               "review-merger": ("06-code-review.md", "verdict"),
                "test-checker": ("05-test-check.md", "status")}
 REASON_LIMIT = 3000
 
@@ -63,19 +65,9 @@ def last_message(data):
 
 def save_review(run, role, message):
     name, key = REVIEW_DOCS[role]
-    lines = [l.rstrip() for l in message.splitlines()]
-    # The review is the last front matter block that opens with the verdict key; an earlier "---" can be a rule.
-    starts = [i for i in range(len(lines) - 1)
-              if lines[i].strip() == "---" and lines[i + 1].strip().startswith(key + ":")]
-    text = "\n".join(l for l in lines[starts[-1]:] if l.strip() != "```") if starts else ""
-    front, _body = tddlib.parse_front_matter(text)
-    path = os.path.join(run, name)
-    if front.get(key):
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text.rstrip("\n") + "\n")
-    else:
-        # No front matter: keep the words, mark the verdict unknown so the skill asks the agent again or stops.
-        tddlib.write_doc(path, {key: "unknown"}, message.strip()[:4000])
+    if role == "final-reviewer" and tddlib.second_reviewer(run):
+        name = "06-review-1.md"  # one of two; the review-merger writes 06-code-review.md
+    tddlib.write_review(os.path.join(run, name), key, message)
 
 
 def record_red_check(run):

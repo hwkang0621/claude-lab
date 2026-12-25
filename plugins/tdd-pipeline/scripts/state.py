@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run state for the tdd-pipeline skill. Python 3 standard library only.
 
-    state.py start --goal TEXT|- [--mode M] [--build CMD] [--test CMD] [--spec-dir DIR]
+    state.py start --goal TEXT|- [--mode M] [--build CMD] [--test CMD] [--spec-dir DIR] [--second-reviewer MODEL|none]
     state.py phase NAME
     state.py status            front matter of every hand-off document, as JSON (no bodies)
     state.py diff              write .tdd/<run>/diff.patch for the reviewer; after the review, write
@@ -19,12 +19,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import second_review  # noqa: E402
 import snapshot_tests  # noqa: E402
 import tddlib  # noqa: E402
 
 PHASES = ("design", "design-review", "tests", "red", "implement", "green", "review", "fix", "done", "blocked")
 DOCS = ("00-task.md", "01-design.md", "02-design-review.md", "spec-trace.md", "03-tests.md", "04-impl.md",
-        "05-test-result.md", "05-test-check.md", "05-test-check-red.md", "06-code-review.md")
+        "05-test-result.md", "05-test-check.md", "05-test-check-red.md", "06-review-1.md", "06-review-2.md", "06-code-review.md")
 
 
 def fail(msg, code=2):
@@ -66,6 +67,25 @@ def exclude_from_git(root):
         pass  # a sandbox may keep .git read-only; the diff leaves .tdd/ out by pathspec anyway
 
 
+def pick_second_reviewer(args, root, mode):
+    """The opencode model named for this run or in .tdd/second-reviewer; None without one, or outside reviewed mode."""
+    model = args.second_reviewer
+    if model == "none":
+        return None
+    if model and mode != "reviewed":
+        fail("--second-reviewer works in reviewed mode only")
+    if not model and mode == "reviewed":
+        try:
+            with open(os.path.join(tddlib.tdd_root(root), "second-reviewer"), encoding="utf-8") as f:
+                model = f.read().strip()
+        except OSError:
+            pass
+    why = second_review.problem(model) if model else None
+    if why:
+        fail(why)
+    return model or None
+
+
 def cmd_start(args, root):
     goal = sys.stdin.read() if args.goal == "-" else args.goal
     goal = goal.strip()
@@ -81,6 +101,7 @@ def cmd_start(args, root):
     mode = mode or tddlib.DEFAULT_MODE
     if mode not in tddlib.MODES:
         fail("unknown mode %r; use one of %s" % (mode, ", ".join(tddlib.MODES)))
+    second = pick_second_reviewer(args, root, mode)
     base = tddlib.tdd_root(root)
     os.makedirs(base, exist_ok=True)
     run_id = new_run_id(base)
@@ -91,6 +112,8 @@ def cmd_start(args, root):
         front["build_command"] = args.build
     if args.test:
         front["test_command"] = args.test
+    if second:
+        front["second_reviewer"] = second
     body = "## Request\n\n" + goal + "\n"
     tddlib.write_doc(os.path.join(run, "00-task.md"), front, body)
     spec_src = os.path.join(root, args.spec_dir)
@@ -102,13 +125,20 @@ def cmd_start(args, root):
     with open(os.path.join(base, "current"), "w", encoding="utf-8") as f:
         f.write(run_id + "\n")
     exclude_from_git(root)
-    print(json.dumps({"run_dir": tddlib.rel_to_root(run, root), "run_id": run_id, "mode": mode}))
+    out = {"run_dir": tddlib.rel_to_root(run, root), "run_id": run_id, "mode": mode}
+    if second:
+        out["second_reviewer"] = second
+    print(json.dumps(out))
 
 
 def cmd_phase(args, root):
     run = need_run(root)
     if args.name not in PHASES:
         fail("unknown phase %r; use one of %s" % (args.name, ", ".join(PHASES)))
+    if (args.name in ("tests", "red", "implement", "fix") and tddlib.read_phase(run) == "review"
+            and tddlib.second_reviewer(run) and not os.path.exists(os.path.join(run, "06-code-review.md"))):
+        fail("06-code-review.md is not there yet: the two reviews must be one list before anything changes; "
+             "go on with second_review.py wait")
     tddlib.write_phase(run, args.name)
     print(json.dumps({"phase": args.name}))
 
@@ -181,10 +211,14 @@ def report_line(run):
     status = result.get("status") or check.get("status") or "unknown"
     if phase == "blocked":
         status = "blocked"
-    return ("TDD RESULT status=%s red=%s rounds=%s blocked_test_edits=%s restored_test_files=%s review=%s mode=%s"
+    line = ("TDD RESULT status=%s red=%s rounds=%s blocked_test_edits=%s restored_test_files=%s review=%s mode=%s"
             % (status, tests.get("red") or "n/a", result.get("round") or counters.get("green_rounds", 0),
                counters.get("blocked_test_edits", 0), counters.get("restored_test_files", 0),
                review.get("verdict") or "n/a", tddlib.run_mode(run)))
+    if tddlib.second_reviewer(run):
+        second = "n/a" if not review else "failed" if review.get("second_review") else "ok"
+        line += " second_review=" + second
+    return line
 
 
 def cmd_finish(args, root):
@@ -208,6 +242,7 @@ def main(argv=None):
     s.add_argument("--build")
     s.add_argument("--test")
     s.add_argument("--spec-dir", default="specs")
+    s.add_argument("--second-reviewer", metavar="MODEL", help="opencode model that also reviews, or none")
     s = sub.add_parser("phase")
     s.add_argument("name")
     sub.add_parser("status")
