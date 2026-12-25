@@ -8,6 +8,7 @@ name: review-talk
 #   after 2027-01-21), scores each pre-review state again with its hidden test, and keeps them for 90 days.
 # - probe: does opencode run here signed out, continue a session and stay read-only; what does a review cost.
 # - wrong, right: the measurement on the four diffs with a known error, and on the four without.
+# - combine: one list from two finished reviews, by Claude alone and after an exchange with the other model.
 # - summary: no model. Puts the names back on the blind grades in docs/specs/SPEC-006/ and prints the numbers.
 
 on:
