@@ -27,6 +27,12 @@ on:
         description: "Claude cost of the earlier probe, wrong and right runs, in USD (all together stay within 8)"
         default: "0"
 
+      claude_effort:
+        description: "wrong and right only: review with Claude alone at this effort level; empty = the whole comparison"
+        type: choice
+        options: ["", low, medium, high, xhigh, max]
+        default: ""
+
 permissions:
   contents: read
   actions: read
@@ -103,6 +109,7 @@ jobs:
       STAGE: ${{ inputs.stage || 'probe' }}
       CAP: ${{ inputs.cap_usd }}
       USED: ${{ inputs.used_usd || '0' }}
+      EFFORT: ${{ inputs.claude_effort }}
       # The run that made the "review-talk-material" artifact; it is gone after 2027-03-24.
       MATERIAL_RUN: "51685996361"
     steps:
@@ -147,6 +154,7 @@ jobs:
           args=(--tmp "$RUNNER_TEMP/talk" --out "$out" --used "$USED")
           if [ -n "$CAP" ]; then args+=(--cap "$CAP"); fi
           if [ "$STAGE" = probe ]; then set -- probe; else set -- stage "$STAGE" "$RUNNER_TEMP/material"; fi
+          if [ -n "$EFFORT" ] && [ "$STAGE" != probe ]; then args+=(--claude-only --effort "$EFFORT"); fi
           python3 -I .github/scripts/review_talk.py "$@" "${args[@]}" | tee "$out/stage.log"
           rc=${PIPESTATUS[0]}
           {
