@@ -591,6 +591,11 @@ class CombineDecision(unittest.TestCase):
         self.assertEqual((m["apart"]["items"], m["merge"]["items"], m["both"]["items"]), (5, 3, 2))
         self.assertEqual((m["apart"]["false"], m["merge"]["false"], m["both"]["known"]), (2, 1, 1))
 
+    def test_only_lines_that_name_a_place_are_findings(self):
+        text = ("---\nverdict: ready\n---\nI read:\n- The nine functions, see a.c:3.\n- lib/a.c:3-9 \u2014 X \u2014 p\n"
+                "- `Makefile:63` \u2014 X \u2014 p\n  - a detail in b.c:1\nundecided:\n- lib/a.c:1 \u2014 q\n")
+        self.assertEqual((r.count_list(text)["items"], r.count_list(text)["undecided"]), (2, 1))
+
     def test_an_ungraded_pair_does_not_count(self):
         rows = [{"name": "w-1", "rep": 1, "arm": a, "status": "ok", "items": 1, "undecided": 0, "cost_usd": 0.1,
                  "apart_items": 5} for a in ("merge", "both")]

@@ -225,9 +225,9 @@ jobs:
         run: |
           set -eu
           while read -r stage run; do
-            case "$stage" in wrong|right) to=all;; wrong-high|combine) to=more;; *) echo "::error::bad stage"; exit 1;; esac
+            case "$stage" in wrong|right) to=all;; wrong-high|combine|combine-2) to=more;; *) echo "::error::bad stage"; exit 1;; esac
             case "$run" in *[!0-9]*|"") echo "::error::bad run id"; exit 1;; esac
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "review-talk-${stage%-high}-$run" --dir "$RUNNER_TEMP/$to/$stage"
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "review-talk-${stage%%-*}-$run" --dir "$RUNNER_TEMP/$to/$stage"
           done < docs/specs/SPEC-006/runs.txt
       - name: Summary
         run: |
@@ -238,4 +238,4 @@ jobs:
           set -euo pipefail
           [ -d "$RUNNER_TEMP/more/combine" ] || exit 0
           mv "$RUNNER_TEMP/more/wrong-high" "$RUNNER_TEMP/all/"
-          python3 -I .github/scripts/review_talk.py combine-summary "$RUNNER_TEMP/more/combine" "$RUNNER_TEMP/all" --grades docs/specs/SPEC-006 | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I .github/scripts/review_talk.py combine-summary "$RUNNER_TEMP/more" "$RUNNER_TEMP/all" --grades docs/specs/SPEC-006 | tee -a "$GITHUB_STEP_SUMMARY"

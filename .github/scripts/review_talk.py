@@ -748,7 +748,7 @@ def count_list(text):
         m = SECTION.match(line.strip())
         if m:
             part = m.group(1).lower()
-        elif re.match(r"(?:[-*]|\d+[.)])\s+(?!none\b|n/a\b|-)\S", line, re.I):
+        elif re.match(r"(?:[-*]|\d+[.)])\s+`?[\w./+-]+:\d", line):  # a finding starts with its place in the code
             n[part] += 1
     return n
 
@@ -1162,7 +1162,17 @@ def decide_combine(m):
 
 
 def combine_summary(root, reviews, grades):
-    rows = [r for _, r in results(root) if r["arm"] in ("merge", "both")]
+    names = ["%s-%s" % (case, run) for run, (case, _) in RUNS.items()]
+    left = {(p["name"], p["rep"]): sum((count_list(p[by]) or {"items": 0})["items"] for by in ("claude", "other"))
+            for p in pairs(reviews, names)}
+    rows = []
+    for path, r in results(root):
+        if r["arm"] in ("merge", "both"):
+            if r["status"] == "ok":  # counted again from the text, so that one way of counting serves every run
+                with open(os.path.join(path, "review.md"), encoding="utf-8") as f:
+                    r.update({k: v for k, v in count_list(f.read()).items() if k != "assumptions"})
+            r["apart_items"] = left.get((r["name"], r["rep"]), 0)
+            rows.append(r)
     marks = read_grades(root, grades)
     single = {}
     for folder in ("right", "wrong", "wrong-high"):  # the same order as in pairs()
