@@ -156,6 +156,18 @@ jobs:
             python3 -I .github/scripts/review_talk.py summary "$out"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+      - name: Blind sheets for grading
+        # Also in the log, so that they can be graded without the artifact, where the key to the numbers is.
+        if: always() && env.STAGE != 'probe'
+        run: |
+          set -uo pipefail
+          python3 -I .github/scripts/review_talk.py blind "$RUNNER_TEMP/out"
+          for f in "$RUNNER_TEMP"/out/blind/*.md; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            sed 's/^/| /' "$f"
+            echo "::endgroup::"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
