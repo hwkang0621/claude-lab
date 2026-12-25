@@ -307,13 +307,15 @@ def build_material(material, dest):
 class Ctx:
     """What one run of the script shares: models, the cost so far, and TMP with the work folders and sessions."""
 
-    def __init__(self, tmp, cap, build=build_material, claude_model=CLAUDE_MODEL, other_model=OTHER_MODEL):
+    def __init__(self, tmp, cap, build=build_material, claude_model=CLAUDE_MODEL, other_model=OTHER_MODEL,
+                 effort=None):
         self.tmp = os.path.abspath(tmp)
         os.makedirs(self.tmp, exist_ok=True)
         self.cap = cap
         self.build = build
         self.claude_model = claude_model
         self.other_model = other_model
+        self.effort = effort  # of Claude; None is the model's default
         self.costs = {}
         self.secrets = [v for k, v in os.environ.items() if SECRET_NAME.search(k) and len(v) >= 6]
         self.token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
@@ -371,6 +373,8 @@ def ask_claude(ctx, prompt, cwd, tools, session=None, unattended=False):
         return {"stopped": "cost cap", "text": "", "raw": ""}
     argv = ["claude", "-p", "--model", ctx.claude_model, "--tools", ",".join(tools), "--strict-mcp-config",
             "--max-budget-usd", "%.2f" % min(left, CALL_CAP), "--output-format", "stream-json", "--verbose"]
+    if ctx.effort:
+        argv += ["--effort", ctx.effort]
     if unattended:
         argv += ["--allowedTools", ",".join(tools)]
     if session:
@@ -531,6 +535,7 @@ def head(material, arm, rep):
 def review(ctx, by, material, out, rep=1):
     row = head(material, by, rep)
     row["model"] = ctx.claude_model if by == "claude" else ctx.other_model
+    row["effort"] = ctx.effort if by == "claude" else None
     row["date"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     work = work_folder(ctx, material, os.path.join(ctx.tmp, "%s-%s-%s" % (row["name"], rep, by), "code"),
                        ("00-task.md", "diff.patch"))
@@ -620,15 +625,17 @@ def talk(ctx, review_dir):
     return save_result(ctx, out, row)
 
 
-def stage(ctx, materials, out):
+def stage(ctx, materials, out, arms=ARMS):
     """Both one-way reviews and the talk for each diff; the second round only after the first is through."""
     rows = []
     for rep in REPS:
         for m in materials:
             d = os.path.join(out, os.path.basename(os.path.abspath(m)), str(rep))
-            rows.append(review(ctx, "claude", m, os.path.join(d, "claude"), rep))
-            rows.append(review(ctx, "other", m, os.path.join(d, "other"), rep))
-            rows.append(talk(ctx, os.path.join(d, "other")))
+            for by in ("claude", "other"):
+                if by in arms:
+                    rows.append(review(ctx, by, m, os.path.join(d, by), rep))
+            if "talk" in arms:
+                rows.append(talk(ctx, os.path.join(d, "other")))
     print("STAGE cost=%.3f cap=%.2f" % (ctx.spent(), ctx.cap))
     return rows
 
@@ -879,6 +886,7 @@ def main(argv=None):
     agents.add_argument("--cap", type=float, help="cost cap in USD; empty = the stage's own")
     agents.add_argument("--used", type=float, default=0.0, help="USD that earlier runs of the experiment used")
     agents.add_argument("--other-model", default=OTHER_MODEL)
+    agents.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), help="Claude's effort level")
     a = sub.add_parser("review", parents=[agents])
     a.add_argument("material")
     a.add_argument("--by", choices=("claude", "other"), required=True)
@@ -889,6 +897,7 @@ def main(argv=None):
     a.add_argument("name", choices=("wrong", "right"))
     a.add_argument("materials")
     a.add_argument("--out", required=True)
+    a.add_argument("--claude-only", action="store_true", help="only the one-way review by Claude")
     a = sub.add_parser("probe", parents=[agents])
     a.add_argument("--out", required=True)
     sub.add_parser("blind").add_argument("dir")
@@ -909,14 +918,16 @@ def main(argv=None):
             summary(args.dir, args.grades)
             return 0
         name = args.name if args.cmd == "stage" else "probe"
-        ctx = Ctx(args.tmp, stage_cap(name, args.cap, args.used), other_model=args.other_model)
+        ctx = Ctx(args.tmp, stage_cap(name, args.cap, args.used), other_model=args.other_model,
+                  effort=args.effort)
         if args.cmd == "review":
             return 0 if review(ctx, args.by, args.material, args.out)["status"] == "ok" else 1
         if args.cmd == "talk":
             return 0 if talk(ctx, args.review_dir)["status"] == "ok" else 1
         if args.cmd == "probe":
             return 0 if probe(ctx, args.out) else 1
-        rows = stage(ctx, stage_materials(args.materials, args.name), args.out)
+        rows = stage(ctx, stage_materials(args.materials, args.name), args.out,
+                     ("claude",) if args.claude_only else ARMS)
         return 0 if all(r["status"] != "not-run" for r in rows) else 1
     except (TalkError, tdd_case.CaseError) as e:
         print("error: %s" % e, file=sys.stderr)

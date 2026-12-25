@@ -409,6 +409,21 @@ class Agents(unittest.TestCase):
         self.assertFalse(self.probe([{"no_output": True}]))
         self.assertEqual(self.calls("claude"), [])
 
+    def test_effort_is_passed_to_claude_and_recorded(self):
+        self.script(claude=[{"text": REVIEW}, {"text": REVIEW}])
+        self.assertIsNone(self.review("claude", 1)["effort"])
+        self.assertNotIn("--effort", self.calls("claude")[0]["argv"])
+        self.ctx.effort = "high"
+        self.assertEqual(self.review("claude", 2)["effort"], "high")
+        argv = self.calls("claude")[1]["argv"]
+        self.assertEqual(argv[argv.index("--effort") + 1], "high")
+
+    def test_stage_with_claude_only(self):
+        self.script(claude=[{"text": REVIEW, "session": "a"}, {"text": REVIEW, "session": "b"}])
+        rows = r.stage(self.ctx, [self.material], self.out, ("claude",))
+        self.assertEqual([(x["arm"], x["rep"], x["status"]) for x in rows], [("claude", 1, "ok"), ("claude", 2, "ok")])
+        self.assertEqual(self.calls("opencode"), [])
+
 
 class Evidence(unittest.TestCase):
     def setUp(self):
