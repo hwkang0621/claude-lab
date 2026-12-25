@@ -1,15 +1,30 @@
 name: review-talk
 
 # SPEC-006: does a reviewer on another model, or one that can ask the author back, find more?
-# Stage 1 only, no model: `material` takes the eight reviewed runs of SPEC-004's third measurement from their
-# artifacts (gone after 2027-01-21), scores each pre-review state again with its hidden test, and keeps them for
-# 90 days. Started by hand from the Actions tab, or on a pull request by adding the label "talk-material".
-# Owner only (ADR 0002).
+# Started by hand from the Actions tab; owner only (ADR 0002). On a pull request the labels "talk-material" and
+# "talk-probe" start those two, so that they can be tried before the merge.
+#
+# - material: no model. Takes the eight reviewed runs of SPEC-004's third measurement from their artifacts (gone
+#   after 2027-01-21), scores each pre-review state again with its hidden test, and keeps them for 90 days.
+# - probe: does opencode run here signed out, continue a session and stay read-only; what does a review cost.
+# - wrong, right: the measurement on the four diffs with a known error, and on the four without.
 
 on:
   pull_request:
     types: [labeled]
   workflow_dispatch:
+    inputs:
+      stage:
+        description: "SPEC-006 stage"
+        type: choice
+        options: [probe, wrong, right, material]
+        default: probe
+      cap_usd:
+        description: "Claude cost cap in USD; empty = the stage's own (probe 0.5, wrong 4, right 4)"
+        default: ""
+      used_usd:
+        description: "Claude cost of the earlier probe, wrong and right runs, in USD (all together stay within 8)"
+        default: "0"
 
 permissions:
   contents: read
@@ -23,7 +38,7 @@ jobs:
   material:
     if: >-
       github.actor == github.repository_owner &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && inputs.stage == 'material') ||
        (github.event.label.name == 'talk-material' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.event.pull_request.user.login == github.repository_owner))
@@ -72,4 +87,91 @@ jobs:
           name: review-talk-material
           path: ${{ runner.temp }}/material/
           if-no-files-found: error
+          retention-days: 90
+
+  agents:
+    if: >-
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && inputs.stage != 'material') ||
+       (github.event.label.name == 'talk-probe' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      STAGE: ${{ inputs.stage || 'probe' }}
+      CAP: ${{ inputs.cap_usd }}
+      USED: ${{ inputs.used_usd || '0' }}
+      # The run that made the "review-talk-material" artifact; it is gone after 2027-03-24.
+      MATERIAL_RUN: "51685996361"
+    steps:
+      - name: Check the inputs
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$TOKEN" ]; then echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1; fi
+          for n in "$CAP" "$USED"; do
+            case "$n" in *[!0-9.]*) echo "::error::not a number"; exit 1;; esac
+          done
+      - uses: actions/checkout@v4
+        with:
+          # The agents work on this runner; leave no GitHub credentials in the checkout.
+          persist-credentials: false
+      - name: Build tools for the cases
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flex bison autoconf automake libtool pkg-config check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install both agents
+        # opencode is pinned: its JSON events and permission rules are what review_talk.py was written against.
+        run: |
+          npm install -g @anthropic-ai/claude-code @opencode/cli@2.6.7
+          claude --version
+          opencode --version
+      - name: Download the material
+        if: env.STAGE != 'probe'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$MATERIAL_RUN" --repo "$GITHUB_REPOSITORY" --name review-talk-material --dir "$RUNNER_TEMP/material"
+      - name: Run the stage
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          out=$RUNNER_TEMP/out
+          mkdir -p "$out"
+          args=(--tmp "$RUNNER_TEMP/talk" --out "$out" --used "$USED")
+          if [ -n "$CAP" ]; then args+=(--cap "$CAP"); fi
+          if [ "$STAGE" = probe ]; then set -- probe; else set -- stage "$STAGE" "$RUNNER_TEMP/material"; fi
+          python3 -I .github/scripts/review_talk.py "$@" "${args[@]}" | tee "$out/stage.log"
+          rc=${PIPESTATUS[0]}
+          {
+            echo "## review-talk $STAGE"
+            echo '```'
+            grep -E '^(CHECK|RESULT|STAGE) ' "$out/stage.log" || true
+            echo '```'
+            python3 -I .github/scripts/review_talk.py summary "$out"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Blind sheets for grading
+        # Also in the log, so that they can be graded without the artifact, where the key to the numbers is.
+        if: always() && env.STAGE != 'probe'
+        run: |
+          set -uo pipefail
+          python3 -I .github/scripts/review_talk.py blind "$RUNNER_TEMP/out"
+          for f in "$RUNNER_TEMP"/out/blind/*.md; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            sed 's/^/| /' "$f"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-talk-${{ env.STAGE }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
           retention-days: 90
