@@ -1,0 +1,150 @@
+name: design-talk
+
+# SPEC-007: does a talk between two models fill in what a design left out?
+# Started by hand from the Actions tab; owner only (ADR 0002). On a pull request the labels "design-probe" and
+# "design-summary" start those two, so that they can be tried before the merge.
+#
+# - probe: one self-written case through all three ways, to try the connection and learn the price.
+# - round-1, round-2: the measurement, the four stored designs that had a gap, once each.
+# - summary: no model. Puts the names back on the blind grades in docs/specs/SPEC-007/ and prints the decision.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "SPEC-007 stage"
+        type: choice
+        options: [probe, round-1, round-2, summary]
+        default: probe
+      used_usd:
+        description: "Claude cost of all earlier probe and round runs, in USD (all together stay within 6)"
+        default: "0"
+      only:
+        description: "round-1, round-2: run just this design again, e.g. iproute2-flush-large-route-50967046519"
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: design-talk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  agents:
+    if: >-
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && inputs.stage != 'summary') ||
+       (github.event.label.name == 'design-probe' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      STAGE: ${{ inputs.stage || 'probe' }}
+      USED: ${{ inputs.used_usd || '0' }}
+      ONLY: ${{ inputs.only }}
+      # The run that made the "review-talk-material" artifact; it is gone after 2027-03-24.
+      MATERIAL_RUN: "51685996361"
+    steps:
+      - name: Check the inputs
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$TOKEN" ]; then echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1; fi
+          case "$USED" in ""|*[!0-9.]*) echo "::error::used_usd is not a number"; exit 1;; esac
+          case "$ONLY" in *[!a-z0-9-]*) echo "::error::bad design name"; exit 1;; esac
+      - uses: actions/checkout@v4
+        with:
+          # The agents work on this runner; leave no GitHub credentials in the checkout.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install both agents
+        # opencode is pinned: its JSON events and permission rules are what review_talk.py was written against.
+        run: |
+          npm install -g @anthropic-ai/claude-code @opencode/cli@2.6.7
+          claude --version
+          opencode --version
+      - name: Download the stored designs
+        if: env.STAGE != 'probe'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$MATERIAL_RUN" --repo "$GITHUB_REPOSITORY" --name review-talk-material --dir "$RUNNER_TEMP/material"
+      - name: Run the stage
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          out=$RUNNER_TEMP/out
+          mkdir -p "$out"
+          args=(--tmp "$RUNNER_TEMP/talk" --out "$out" --used "$USED")
+          case "$STAGE" in
+            probe) set -- probe;;
+            *) set -- stage "$RUNNER_TEMP/material" --rep "${STAGE#round-}"
+               if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi;;
+          esac
+          python3 -I .github/scripts/design_talk.py "$@" "${args[@]}" | tee "$out/stage.log"
+          rc=${PIPESTATUS[0]}
+          {
+            echo "## design-talk $STAGE"
+            echo '```'
+            grep -E '^(CHECK|RESULT|STAGE|SKIPPED) ' "$out/stage.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Blind sheets for grading
+        # Also in the log, so that they can be graded without the artifact, where the key to the numbers is.
+        if: always() && env.STAGE != 'probe'
+        run: |
+          set -uo pipefail
+          again=()
+          if [ -n "$ONLY" ]; then again=(--again); fi
+          python3 -I .github/scripts/design_talk.py blind "$RUNNER_TEMP/out" "${again[@]}"
+          for f in "$RUNNER_TEMP"/out/blind/*.md; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            sed 's/^/| /' "$f"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-talk-${{ env.STAGE }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  summary:
+    if: >-
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && inputs.stage == 'summary') ||
+       (github.event.label.name == 'design-summary' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download the graded runs
+        # runs.txt: one "<stage> <run id>" per line.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          while read -r stage run; do
+            case "$stage" in round-1|round-2) ;; *) echo "::error::bad stage"; exit 1;; esac
+            case "$run" in *[!0-9]*|"") echo "::error::bad run id"; exit 1;; esac
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "design-talk-$stage-$run" --dir "$RUNNER_TEMP/all/$run"
+          done < docs/specs/SPEC-007/runs.txt
+      - name: Summary
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/design_talk.py summary "$RUNNER_TEMP/all" --grades docs/specs/SPEC-007/design.csv | tee -a "$GITHUB_STEP_SUMMARY"

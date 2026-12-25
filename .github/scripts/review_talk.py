@@ -363,9 +363,9 @@ def has_evidence(answer, root, commands):
     return False
 
 
-def tag_answers(text, root, commands, copy=None):
+def tag_answers(text, root, commands, copy=None, also=None):
     """Mark each answer (`### n`) that shows no evidence. Nothing else is changed. COPY: the author's own folder,
-    so that absolute paths into it are understood."""
+    so that absolute paths into it are understood. ALSO: a pattern that counts as evidence in an answer without a place."""
     lines = text.splitlines(keepends=True)
     starts, fenced = [], False
     for i, line in enumerate(lines):
@@ -376,6 +376,8 @@ def tag_answers(text, root, commands, copy=None):
 
     def good(part):
         part = "".join(part)
+        if also and also.search(part) and not PLACE.search(split_fences(part)[0]):
+            return True
         return has_evidence(part.replace(copy + "/", "") if copy else part, root, commands)
 
     if not starts:
