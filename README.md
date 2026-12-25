@@ -47,7 +47,6 @@ claude plugin eval .                            # 플러그인 없이 돌린 결
 - `evals.yml`: PR에서 바뀐 플러그인의 eval만 실행(워크플로만 바뀐 PR은 아무것도 돌리지 않으니 수동 실행으로 확인, 플러그인을 켠 쪽만, 케이스당 2회, 점수 0.75 미만이면 실패). Actions 탭에서 수동 실행하면 플러그인을 고르고 플러그인 없는 비교도 돌릴 수 있음. `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자 PR에서만 돌아감
 - `tdd-pipeline-run.yml`: `tdd-pipeline`이나 이 실행 스크립트가 바뀐 PR에서 숨은 테스트가 수정 전 커밋에서 실패하고 수정 뒤 통과하는지 확인(Claude 없이). Actions 탭에서 케이스와 구성을 골라 수동 실행하면 `claude -p`로 실제로 한 번 돌림. 실제 실행은 `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자만 시작할 수 있음
 - `net-verify-test.yml`: `net-verify`가 바뀐 PR에서 network namespace 안에 진짜 `adbd`를 띄워 보드 대신 시험하고, Windows에서도 gate를 시험(Claude 없이)
-- `net-diff-compare.yml`: SPEC-008의 시험 문제가 바뀐 PR에서 심어 둔 오류가 `ip`, `nft`, `tc` 출력에 드러나고 고친 파일에서는 사라지는지 확인(Claude 없이). Actions 탭에서 수동 실행하면 Claude에게 문제를 풀게 하고 답을 남김. `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자만 시작할 수 있음
 - `claude-review.yml`: Claude 구독 토큰으로 PR 리뷰, 코멘트의 `@claude` 응답. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
 
 주간 기술 요약 보고서와 그 workflow는 비공개 저장소 `tech-research`로 옮겼습니다([ADR 0006](docs/adr/0006-weekly-digest-in-tech-research.md)). 그 저장소가 이 marketplace의 `tech-digest` plugin을 설치해서 씁니다.

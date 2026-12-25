@@ -14,8 +14,6 @@ Keep everything generic: no proprietary code, names or documents.
   `claude plugin eval` (its sandbox can't build). For public projects store only the repo URL and commit hashes, not their code.
 - `plugins/<name>/tests/test_*.py`: stdlib-only unit tests for plugin scripts; CI runs them with `python3 -I`.
 - `plugins/net-verify/tests/board/`: tests that need root and a real `adbd`; `net-verify-test.yml` runs them, not `validate.yml`.
-- `.github/net-diff-cases/<case>/`: scripts with planted errors for the SPEC-008 measurement. Don't fix `work/`; the right
-  version is in `fixed/`, and nothing in `work/` or `common/` may give an error away. Removed when SPEC-008 ends.
 - Weekly digests and their workflow live in the private repo `hwkang0621/tech-research`, which installs
   `tech-digest` from this marketplace. Don't add `reports/` or a digest workflow here.
 - `docs/specs/`: design specs (`SPEC-NNN-*.md`); `docs/adr/`: decision records (`NNNN-*.md`). Index in `docs/README.md`.

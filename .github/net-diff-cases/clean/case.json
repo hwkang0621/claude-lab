@@ -1,8 +1,0 @@
-{
-  "from": "clat-stop",
-  "defects": [],
-  "same": [
-    "./clat.sh start rmnet0; ./clat.sh stop",
-    "! ./clat.sh start wlan0"
-  ]
-}
