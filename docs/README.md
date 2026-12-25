@@ -21,7 +21,7 @@
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013)
 - [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (확정, 3단계까지 구현)
 - [SPEC-006 review-talk: 다른 모델과 묻고 답하는 리뷰가 오류를 더 잡는지 재기](specs/SPEC-006-review-talk.md) (구현됨, 결정은 ADR 0018)
-- [SPEC-007 design-talk: 설계에서 다른 모델과 대화하면 빠진 조건을 더 채우는지 재기](specs/SPEC-007-design-talk.md) (확정)
+- [SPEC-007 design-talk: 설계에서 다른 모델과 대화하면 빠진 조건을 더 채우는지 재기](specs/SPEC-007-design-talk.md) (구현됨, 결정은 ADR 0019)
 
 ### ADR
 - [0001 GitHub Actions는 Claude 구독 토큰으로 돌린다](adr/0001-subscription-token-for-actions.md) (채택)
@@ -42,5 +42,6 @@
 - [0016 net-verify의 보드 스크립트는 `sh`로 쓰고, 나머지는 Python으로 쓴다 (ADR 0003 예외)](adr/0016-net-verify-board-script-in-sh.md) (채택)
 - [0017 여러 모델 협업의 첫 실험은 claude-lab에서 한다 (ADR 0005 예외)](adr/0017-review-talk-in-claude-lab.md) (채택)
 - [0018 마지막 리뷰에 다른 모델을 더하는 선택지를 두고, 두 리뷰는 대화 없이 하나로 합친다](adr/0018-other-model-review-option.md) (채택)
+- [0019 설계 단계에도 두 모델의 대화는 넣지 않는다](adr/0019-no-agent-talk-in-design.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
