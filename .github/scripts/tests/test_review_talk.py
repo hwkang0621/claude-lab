@@ -409,6 +409,198 @@ class Agents(unittest.TestCase):
         self.assertFalse(self.probe([{"no_output": True}]))
         self.assertEqual(self.calls("claude"), [])
 
+    def test_effort_is_passed_to_claude_and_recorded(self):
+        self.script(claude=[{"text": REVIEW}, {"text": REVIEW}])
+        self.assertIsNone(self.review("claude", 1)["effort"])
+        self.assertNotIn("--effort", self.calls("claude")[0]["argv"])
+        self.ctx.effort = "high"
+        self.assertEqual(self.review("claude", 2)["effort"], "high")
+        argv = self.calls("claude")[1]["argv"]
+        self.assertEqual(argv[argv.index("--effort") + 1], "high")
+
+    def test_stage_with_claude_only(self):
+        self.script(claude=[{"text": REVIEW, "session": "a"}, {"text": REVIEW, "session": "b"}])
+        rows = r.stage(self.ctx, [self.material], self.out, ("claude",))
+        self.assertEqual([(x["arm"], x["rep"], x["status"]) for x in rows], [("claude", 1, "ok"), ("claude", 2, "ok")])
+        self.assertEqual(self.calls("opencode"), [])
+
+
+FINAL = """---
+verdict: fix
+---
+- src/a.c:2 \u2014 REQ-001 \u2014 wrong limit \u2014 lower it [1, 2]
+- src/a.c:1 \u2014 REQ-002 \u2014 no test \u2014 add one [2]
+dropped:
+- src/a.c:9 \u2014 not true [1]
+undecided:
+- src/a.c:1 \u2014 maybe [1]
+assumptions:
+- the kernel accepts it
+"""
+
+
+class Combine(Agents):
+    """Agents only for its set-up: the inherited tests are taken out below."""
+
+    def setUp(self):
+        super().setUp()
+        self.reviews = os.path.join(self.tmp.name, "reviews")
+        self.ctx.effort = "high"
+
+    def have(self, folder, by, rep=1, text=REVIEW, status="ok", run="1"):
+        d = os.path.join(self.reviews, folder, "case-a-" + run, str(rep), by)
+        write(os.path.join(d, "review.md"), "%s wrote this\n%s" % (by.upper(), text))
+        write(os.path.join(d, "result.json"), json.dumps({"name": "case-a-" + run, "rep": rep, "arm": by, "status": status}))
+
+    def pair(self):
+        self.have("wrong-high", "claude")
+        self.have("wrong", "other")
+        return r.pairs(self.reviews, [self.material])[0]
+
+    def go(self, **kw):
+        with redirect_stdout(io.StringIO()):
+            return r.combine(self.ctx, r.pairs(self.reviews, [self.material]), self.out, jobs=1, **kw)
+
+    def test_pairs_prefer_the_high_review_and_put_the_first_round_first(self):
+        second = os.path.join(self.tmp.name, "case-a-2")
+        for rep in (1, 2):
+            self.have("wrong", "claude", rep, "medium\n")
+            self.have("wrong-high", "claude", rep, "high\n")
+            self.have("wrong", "other", rep)
+            self.have("right", "claude", rep, "clean\n", run="2")
+            self.have("right", "other", rep, status="ok" if rep == 1 else "fail", run="2")
+        got = r.pairs(self.reviews, [self.material, second])
+        self.assertEqual([(p["name"], p["rep"]) for p in got], [("case-a-1", 1), ("case-a-2", 1), ("case-a-1", 2)])
+        self.assertIn("high", got[0]["claude"])
+        self.assertIn("clean", got[1]["claude"])
+
+    def test_merge_reads_both_reviews_without_names(self):
+        self.script(claude=[{"text": FINAL}])
+        row = r.merge(self.ctx, self.pair(), self.out)
+        self.assertEqual((row["arm"], row["status"], row["items"], row["undecided"], row["dropped"]), ("merge", "ok", 2, 1, 1))
+        c = self.calls("claude")[0]
+        self.assertIn("CLAUDE wrote this", c["prompt"])
+        self.assertIn("OTHER wrote this", c["prompt"])
+        self.assertEqual(c["docs"], ["00-task.md", "diff.patch"])
+        self.assertEqual(c["argv"][c["argv"].index("--tools") + 1], "Read,Grep,Glob")
+        self.assertIn("high", c["argv"])
+
+    def test_talk_ends_without_a_question(self):
+        self.script(opencode=[{"text": ANSWER}], claude=[{"text": FINAL}])
+        row = r.both(self.ctx, self.pair(), self.out)
+        self.assertEqual((row["arm"], row["status"], row["round_trips"], row["items"]), ("both", "ok", 1, 2))
+        self.assertIn("CLAUDE wrote this", self.calls("opencode")[0]["prompt"])
+        prompt = self.calls("claude")[0]["prompt"]
+        self.assertIn("Right, src/a.c:2 has the limit.", prompt)
+        self.assertIn(r.NO_EVIDENCE + "\nI believe so.", prompt)
+
+    def test_question_goes_back_once_in_the_same_sessions(self):
+        ask = "## Questions\n1. src/a.c:1 is fine, why change it?"
+        self.script(opencode=[{"text": ANSWER, "session": "o"}, {"text": "I withdraw it. src/a.c:1", "session": "o"}],
+                    claude=[{"text": ask, "session": "c", "cost": 0.1}, {"text": FINAL, "session": "c", "cost": 0.15}])
+        row = r.both(self.ctx, self.pair(), self.out)
+        self.assertEqual((row["status"], row["round_trips"]), ("ok", 2))
+        self.assertAlmostEqual(row["cost_usd"], 0.15)
+        self.assertIn("why change it?", self.calls("opencode")[1]["prompt"])
+        self.assertIn("I withdraw it.", self.calls("claude")[1]["prompt"])
+        self.assertIn("c", self.calls("claude")[1]["argv"])
+
+    def test_second_question_is_no_conclusion(self):
+        ask = "## Questions\n1. why?"
+        self.script(opencode=[{"text": ANSWER}] * 2, claude=[{"text": ask}] * 2)
+        row = r.both(self.ctx, self.pair(), self.out)
+        self.assertEqual(row["status"], "fail")
+        self.assertIn("no conclusion", row["error"])
+
+    def test_answer_without_a_list_is_a_failure(self):
+        self.script(claude=[{"text": "All good, I merged them."}])
+        self.assertEqual(r.merge(self.ctx, self.pair(), self.out)["status"], "fail")
+
+    def test_combine_runs_the_free_model_first_and_stops_at_its_limit(self):
+        for rep in (1, 2):
+            self.have("wrong-high", "claude", rep)
+            self.have("wrong", "other", rep)
+        self.script(opencode=[{"is_error": True}], claude=[])
+        rows = self.go()
+        self.assertEqual([(x["arm"], x["rep"], x["status"]) for x in rows], [("both", 1, "fail")])
+        self.assertEqual(self.calls("claude"), [])
+
+    def test_combine_starts_no_pair_it_may_not_finish(self):
+        for rep in (1, 2):
+            self.have("wrong-high", "claude", rep)
+            self.have("wrong", "other", rep)
+        self.ctx.cap = 1.0
+        self.script(opencode=[{"text": ANSWER}] * 2,
+                    claude=[{"text": FINAL, "cost": 0.3, "session": "a"}, {"text": FINAL, "cost": 0.2, "session": "b"}])
+        rows = self.go()
+        self.assertEqual([(x["arm"], x["rep"], x["status"]) for x in rows], [("both", 1, "ok"), ("merge", 1, "ok")])
+
+    def test_a_pair_waits_for_the_money_held_for_another(self):
+        for rep in (1, 2):
+            self.have("wrong-high", "claude", rep)
+            self.have("wrong", "other", rep)
+        self.ctx.cap = 1.0
+        self.script(opencode=[{"text": ANSWER}] * 2, claude=[{"text": FINAL, "cost": 0.1, "session": str(i)} for i in range(4)])
+        with redirect_stdout(io.StringIO()):
+            rows = r.combine(self.ctx, r.pairs(self.reviews, [self.material]), self.out, jobs=2)
+        self.assertEqual([x["status"] for x in rows], ["ok"] * 4)
+
+    def test_skip_leaves_out_pairs_done_before(self):
+        for rep in (1, 2):
+            self.have("wrong-high", "claude", rep)
+            self.have("wrong", "other", rep)
+        self.script(opencode=[{"text": ANSWER}], claude=[{"text": FINAL, "session": "a"}, {"text": FINAL, "session": "b"}])
+        self.assertEqual({x["rep"] for x in self.go(skip=1)}, {2})
+
+
+for _name in [n for n in dir(Agents) if n.startswith("test_")]:
+    setattr(Combine, _name, None)
+
+
+class CombineDecision(unittest.TestCase):
+    def rows(self, n=8, **arms):
+        """n pairs; arms: (known, false, items, cost) in total."""
+        return {a: dict(zip(("known", "false", "items", "cost"), v), pairs=n) for a, v in arms.items()}
+
+    def test_decisions_in_the_order_of_the_spec(self):
+        apart = (4, 2, 60, 0.0)
+        for want, n, merge, both in (
+                ("incomplete", 7, (4, 0, 30, 1.0), (4, 0, 30, 1.0)),
+                ("merge", 8, (4, 1, 30, 1.0), (4, 0, 30, 1.5)),
+                ("talk", 8, (4, 2, 30, 1.0), (4, 0, 30, 1.5)),
+                ("talk", 8, (4, 1, 30, 1.0), (6, 1, 30, 1.5)),
+                ("talk", 8, (3, 0, 30, 1.0), (4, 0, 30, 1.5)),
+                ("merge", 8, (4, 2, 30, 1.0), (4, 0, 30, 2.5)),
+                ("apart", 8, (3, 0, 30, 1.0), (3, 0, 30, 1.5)),
+                ("apart", 8, (4, 3, 30, 1.0), (4, 0, 61, 1.5))):
+            with self.subTest(want=want, merge=merge, both=both):
+                self.assertEqual(r.decide_combine(self.rows(n, apart=apart, merge=merge, both=both)), want)
+
+    def test_counts_only_pairs_that_both_methods_finished(self):
+        def row(rep, arm, status="ok", items=2, undecided=0):
+            return {"name": "w-1", "rep": rep, "arm": arm, "status": status, "items": items, "undecided": undecided,
+                    "cost_usd": 0.1, "apart_items": 5}
+
+        def grade(known, false):
+            return {"known": known, "false": false, "tests": 0, "new": 0}
+        rows = [row(1, "merge", undecided=1), row(1, "both"), row(2, "merge"), row(2, "both", "fail")]
+        marks = {("w-1", 1, "merge"): grade(True, 1), ("w-1", 1, "both"): grade(True, 0), ("w-1", 2, "merge"): grade(True, 0)}
+        apart = {("w-1", 1): grade(True, 2), ("w-1", 2): grade(True, 2)}
+        m = r.measure_combine(rows, marks, apart)
+        self.assertEqual([m[a]["pairs"] for a in ("apart", "merge", "both")], [1, 1, 1])
+        self.assertEqual((m["apart"]["items"], m["merge"]["items"], m["both"]["items"]), (5, 3, 2))
+        self.assertEqual((m["apart"]["false"], m["merge"]["false"], m["both"]["known"]), (2, 1, 1))
+
+    def test_only_lines_that_name_a_place_are_findings(self):
+        text = ("---\nverdict: ready\n---\nI read:\n- The nine functions, see a.c:3.\n- lib/a.c:3-9 \u2014 X \u2014 p\n"
+                "- `Makefile:63` \u2014 X \u2014 p\n  - a detail in b.c:1\nundecided:\n- lib/a.c:1 \u2014 q\n")
+        self.assertEqual((r.count_list(text)["items"], r.count_list(text)["undecided"]), (2, 1))
+
+    def test_an_ungraded_pair_does_not_count(self):
+        rows = [{"name": "w-1", "rep": 1, "arm": a, "status": "ok", "items": 1, "undecided": 0, "cost_usd": 0.1,
+                 "apart_items": 5} for a in ("merge", "both")]
+        self.assertEqual(r.measure_combine(rows, {}, {})["merge"]["pairs"], 0)
+
 
 class Evidence(unittest.TestCase):
     def setUp(self):

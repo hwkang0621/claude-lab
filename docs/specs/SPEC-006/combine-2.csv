@@ -1,0 +1,7 @@
+id,known,false,tests,new,note
+001,y,0,5,2,
+002,n,0,5,1,
+003,n,0,5,1,
+004,y,0,5,2,NLRECV-003을 undecided에 둠
+005,n,0,5,0,안 쓰는 변수를 맞게 지적
+006,y,0,5,0,전송 한계를 undecided에 둠
