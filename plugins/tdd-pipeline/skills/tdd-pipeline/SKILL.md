@@ -31,6 +31,8 @@ formats are in `handoff.md` beside this file; you do not need to read it to run 
 - Call agents by their full name: `tdd-pipeline:designer`, `tdd-pipeline:design-reviewer`,
   `tdd-pipeline:test-writer`, `tdd-pipeline:implementer`, `tdd-pipeline:code-reviewer`,
   `tdd-pipeline:test-checker`, `tdd-pipeline:final-reviewer`, `tdd-pipeline:review-merger`.
+- Call every agent in the foreground (`run_in_background: false`): the next step needs what it writes. Never schedule
+  a wake-up; no step needs one, and a leftover one keeps the session open after the run is done.
 - Set the phase before each step (`python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" phase <name>`); the hooks use it.
 - Stop at the first limit you reach with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish --blocked "<reason>"`, and tell the user
   the reason. Do not work around a limit yourself.
@@ -139,7 +141,8 @@ a. `python3 "${CLAUDE_SKILL_DIR}/../../scripts/second_review.py" start`. It retu
 b. Agent `tdd-pipeline:final-reviewer` with the sentence of step 6. This time its review is `06-review-1.md`; ask
    once more if its verdict is `unknown`.
 c. `python3 "${CLAUDE_SKILL_DIR}/../../scripts/second_review.py" wait`. While it says `running`, run it again: a
-   call waits 90 seconds, and the script stops the review itself at its time limit. Do nothing else meanwhile.
+   call waits 90 seconds, and the script stops the review itself at its time limit. Do nothing else meanwhile, above
+   all no fixing from `06-review-1.md`: `state.py phase` refuses to leave the review until the two are one list.
    - `ok`: Agent `tdd-pipeline:review-merger`: "Run folder: <run_dir>. Merge the two reviews." If the verdict in
      `06-code-review.md` is `unknown`, ask once more; still `unknown`: `second_review.py alone --reason "the merge
      gave no list"`.

@@ -170,6 +170,22 @@ class SecondReviewTest(unittest.TestCase):
         self.assertEqual((docs["06-code-review.md"]["verdict"], docs["06-review-2.md"]["verdict"]), ("fix", "fix"))
         self.assertIn("review=fix mode=reviewed second_review=ok", self.script("state.py", "finish")[1])
 
+    def test_no_fixing_before_the_two_reviews_are_one_list(self):
+        self.begin()
+        self.script("second_review.py", "start")
+        self.claude_review()
+        self.assertEqual(self.script("second_review.py", "wait")[1]["status"], "ok")
+        for name in ("tests", "red", "implement", "fix"):
+            with self.subTest(phase=name):
+                rc, out = self.script("state.py", "phase", name)
+                self.assertNotEqual(rc, 0)
+                self.assertIn("06-code-review.md", out["error"])
+                self.assertEqual(self.script("state.py", "status")[1]["phase"], "review")
+        self.assertEqual(self.script("state.py", "phase", "review")[0], 0)
+        run_script("subagent_stop.py", root=self.root, env=self.env,
+                   stdin={"agent_type": "tdd-pipeline:review-merger", "last_assistant_message": REVIEW})
+        self.assertEqual(self.script("state.py", "phase", "tests")[0], 0)
+
     def test_wait_says_running_and_can_be_asked_again(self):
         self.answer(text=REVIEW, sleep=2)
         self.begin()

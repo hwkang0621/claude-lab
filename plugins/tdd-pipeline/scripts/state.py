@@ -135,6 +135,10 @@ def cmd_phase(args, root):
     run = need_run(root)
     if args.name not in PHASES:
         fail("unknown phase %r; use one of %s" % (args.name, ", ".join(PHASES)))
+    if (args.name in ("tests", "red", "implement", "fix") and tddlib.read_phase(run) == "review"
+            and tddlib.second_reviewer(run) and not os.path.exists(os.path.join(run, "06-code-review.md"))):
+        fail("06-code-review.md is not there yet: the two reviews must be one list before anything changes; "
+             "go on with second_review.py wait")
     tddlib.write_phase(run, args.name)
     print(json.dumps({"phase": args.name}))
 
