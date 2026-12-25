@@ -40,6 +40,6 @@
 - [0015 selinux-tools와 yocto-tools를 내리고 로그는 기본 도구로 본다](adr/0015-large-log-parsers.md) (채택)
 - [0016 net-verify의 보드 스크립트는 `sh`로 쓰고, 나머지는 Python으로 쓴다 (ADR 0003 예외)](adr/0016-net-verify-board-script-in-sh.md) (채택)
 - [0017 여러 모델 협업의 첫 실험은 claude-lab에서 한다 (ADR 0005 예외)](adr/0017-review-talk-in-claude-lab.md) (채택)
-- [0018 마지막 리뷰를 다른 모델에게 맡기는 것은 선택지로 두고, 리뷰어와 만든 쪽의 대화는 넣지 않는다](adr/0018-other-model-review-option.md) (채택)
+- [0018 마지막 리뷰에 다른 모델을 더하는 선택지를 두고, 두 리뷰는 대화 없이 하나로 합친다](adr/0018-other-model-review-option.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
