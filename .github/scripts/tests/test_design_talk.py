@@ -295,15 +295,16 @@ class Agents(unittest.TestCase):
 class Decision(unittest.TestCase):
     def test_rows_of_the_spec_in_order(self):
         def m(alone, merge, talk, finished=8, **more):
-            out = {"tried": 8, "finished": finished, "graded": True}
+            out = {"rounds": 2, "finished": finished, "graded": True}
             for way, (filled, wrong, cost) in zip(d.WAYS, (alone, merge, talk)):
                 out[way] = {"filled": filled, "wrong": wrong, "cost": cost}
             return dict(out, **more)
         flat = (2, 1, 1.3)
         for want, got in (
-                ("incomplete", m(flat, flat, (8, 0, 2), tried=7)),
+                ("incomplete", m(flat, flat, (8, 0, 2), rounds=1)),
                 ("incomplete", m(flat, flat, (8, 0, 2), graded=False)),
                 ("no-conclusion", m(flat, flat, (8, 0, 2), finished=5)),
+                ("talk", m(flat, flat, (6, 0, 2), finished=6)),  # the cost cap kept two sets from starting
                 ("talk", m(flat, (4, 1, 1.3), (6, 1, 3.7))),
                 ("merge", m(flat, (4, 1, 1.3), (5, 0, 2))),
                 ("merge", m(flat, (4, 1, 1.3), (6, 2, 2))),
