@@ -94,6 +94,10 @@ Read the `ITEMS` the script kept. `BREAKING?` is a hint from keywords, not a ver
   to the other items.
 - **Other items** (up to 5): the rest that touch the topics, most relevant first. In a daily digest all non-중요
   items go here.
+- Each item goes in one section only, even when it fits two (a Claude Code release under 중요 is not repeated
+  under AI 동향과 업무 활용; name its other changes in the same entry). The counts above are hard limits: when
+  more items qualify, keep the ones with the clearest effect on the reader and move the rest to the other items,
+  or leave the weakest out.
 - Popular plugin repositories from a search are kept only when they help with software development (coding,
   review, testing, context or agent tooling). Leave out plugins for other fields, such as marketing, sales or
   design, as off-topic.
