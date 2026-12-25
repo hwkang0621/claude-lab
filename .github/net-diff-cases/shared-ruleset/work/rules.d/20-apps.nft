@@ -1,2 +1,0 @@
-tcp dport { 22, 443 } accept
-udp dport 5353 accept

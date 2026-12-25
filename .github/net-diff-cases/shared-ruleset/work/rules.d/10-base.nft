@@ -1,2 +1,0 @@
-ct state established,related accept
-iifname "lo" accept
