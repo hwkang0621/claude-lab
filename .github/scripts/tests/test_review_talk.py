@@ -530,6 +530,41 @@ class Grading(unittest.TestCase):
         self.everything(status="fail")
         self.assertEqual(self.decide({"claude": self.ALL}), "change-model")
 
+    def test_grades_kept_apart_and_split_by_stage(self):
+        """The workflow puts each run's artifact in its own folder; the grades come from the repository."""
+        root, grades = self.dir, os.path.join(self.dir, "grades")
+        for name, case in (("wrong", "w"), ("right", "k")):
+            self.dir = os.path.join(root, name)
+            for run in "1234":
+                for rep in (1, 2):
+                    for arm in ("claude", "other", "talk"):
+                        self.result(case, run, rep, arm)
+            with redirect_stdout(io.StringIO()):
+                r.blind(self.dir)
+            hits = self.ALL[:4]
+            with mock.patch.object(self, "dir", self.dir):
+                self.grade({"claude": hits, "other": hits, "talk": hits})
+            os.makedirs(grades, exist_ok=True)
+            shutil.move(os.path.join(self.dir, "blind", "grades.csv"), os.path.join(grades, name + ".csv"))
+        with redirect_stdout(io.StringIO()):
+            s = r.summary(root, grades)
+        self.assertEqual((s["decision"], s["metrics"]["talk"]["single"]), ("stop", 4))
+
+    def test_one_stage_shows_its_counts_but_no_decision(self):
+        for run in "1234":
+            for rep in (1, 2):
+                for arm in ("claude", "other", "talk"):
+                    self.result("w", run, rep, arm)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            r.blind(self.dir)
+            self.grade({"talk": self.ALL[:3]})
+            s = r.summary(self.dir)
+        self.assertEqual((s["decision"], s["metrics"]["talk"]["single"], s["metrics"]["talk"]["pair"]), ("incomplete", 3, 2))
+        self.assertIn("talk: single=3 pair=2", buf.getvalue())
+        self.assertIn("| w-1 | 1 | talk | ok | y/0/0/0 |", buf.getvalue())
+        self.assertIn("| w-1 | 1 | other | ok | n/0/0/0 |", buf.getvalue())
+
     def test_no_decision_before_everything_is_graded(self):
         self.result("w", "1", 1, "claude", cost=0.25)
         buf = io.StringIO()

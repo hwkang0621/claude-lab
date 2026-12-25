@@ -788,38 +788,48 @@ def blind(root):
     return len(done)
 
 
-def read_grades(root):
-    """{(name, rep, arm): row} for the graded reviews; known is y or n, the rest are counts."""
-    folder = os.path.join(root, "blind")
-    if not os.path.isdir(folder):
-        return {}
-    with open(os.path.join(folder, "key.json"), encoding="utf-8") as f:
-        key = json.load(f)
+def read_grades(root, grades=None):
+    """{(name, rep, arm): row} for the graded reviews; known is y or n, the rest are counts. Each blind/ folder under
+    ROOT has its key; its grades are in blind/grades.csv, or in GRADES/<name of the folder above blind>.csv."""
     out = {}
-    with open(os.path.join(folder, "grades.csv"), encoding="utf-8", newline="") as f:
-        for g in csv.DictReader(f):
-            if g["known"] in ("y", "n"):
-                k = key[g["id"]]
-                out[(k["name"], k["rep"], k["arm"])] = {
-                    "known": g["known"] == "y", **{c: int(g.get(c) or 0) for c in ("false", "tests", "new")}}
+    for path, dirs, _ in os.walk(root):
+        if "blind" not in dirs:
+            continue
+        dirs.remove("blind")
+        folder = os.path.join(path, "blind")
+        sheet = os.path.join(grades, os.path.basename(path) + ".csv") if grades else os.path.join(folder, "grades.csv")
+        with open(os.path.join(folder, "key.json"), encoding="utf-8") as f:
+            key = json.load(f)
+        with open(sheet, encoding="utf-8", newline="") as f:
+            for g in csv.DictReader(f):
+                if g["known"] in ("y", "n"):
+                    k = key[g["id"]]
+                    out[(k["name"], k["rep"], k["arm"])] = {
+                        "known": g["known"] == "y", **{c: int(g.get(c) or 0) for c in ("false", "tests", "new")}}
     return out
 
 
-def decide(rows, grades):
-    """SPEC-006 "판단 기준": the first row that fits. A failed or excluded result caught nothing."""
-    per_arm = {a: [r for r in rows if r["arm"] == a and r["status"] != "not-run"] for a in ARMS}
-    full = 2 * sum(1 for _, e in RUNS.values())
-    if any(len(v) < full for v in per_arm.values()):
-        return "incomplete", {}
-    if any(r["status"] == "ok" and (r["name"], r["rep"], r["arm"]) not in grades for r in rows):
-        return "incomplete", {}
+def measure(rows, grades):
+    """The numbers of SPEC-006 "재는 것" for each arm. A failed or excluded result caught nothing."""
     m = {}
-    for arm, rs in per_arm.items():
+    for arm in ARMS:
+        rs = [r for r in rows if r["arm"] == arm and r["status"] != "not-run"]
         got = [(r, grades.get((r["name"], r["rep"], arm))) for r in rs]
         hits = [r["name"] for r, g in got if r["expected"] == "fail" and g and g["known"]]
-        m[arm] = {"single": len(hits), "pair": len(set(hits)), "failed": sum(1 for r in rs if r["status"] == "fail")}
+        m[arm] = {"single": len(hits), "pair": len(set(hits)), "failed": sum(1 for r in rs if r["status"] == "fail"),
+                  "excluded": sum(1 for r in rs if r["status"] == "excluded"), "reviews": len(rs)}
         for c in ("false", "tests", "new"):
             m[arm][c] = sum(g[c] for _, g in got if g)
+    return m
+
+
+def decide(rows, grades):
+    """SPEC-006 "판단 기준": the first row that fits, once all 48 results are there and graded."""
+    m = measure(rows, grades)
+    if any(v["reviews"] < len(RUNS) * len(REPS) for v in m.values()):
+        return "incomplete", m
+    if any(r["status"] == "ok" and (r["name"], r["rep"], r["arm"]) not in grades for r in rows):
+        return "incomplete", m
     one, other, talked = m["claude"], m["other"], m["talk"]
     if other["failed"] > 8:
         return "change-model", m
@@ -834,19 +844,23 @@ def decide(rows, grades):
     return "none", m
 
 
-def summary(root):
+def summary(root, grades=None):
     rows = [r for _, r in results(root)]
     for r in rows:
         r.setdefault("expected", "none")
-    print("| diff | rep | arm | status | round trips | cost | tokens in/out | seconds |\n|---|---|---|---|---|---|---|---|")
+    marks = read_grades(root, grades)
+    print("| diff | rep | arm | status | known/false/tests/new | round trips | cost | tokens in/out | seconds |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for r in sorted(rows, key=lambda r: (r["name"], r["rep"], ARMS.index(r["arm"]))):
         t = r.get("tokens") or {}
-        print("| %s | %s | %s | %s%s | %s | $%.2f | %d/%d | %.0f |" % (
+        g = marks.get((r["name"], r["rep"], r["arm"]))
+        print("| %s | %s | %s | %s%s | %s | %s | $%.2f | %d/%d | %.0f |" % (
             r["name"], r["rep"], r["arm"], r["status"], ": " + r["error"] if r.get("error") else "",
+            "%s/%d/%d/%d" % ("y" if g["known"] else "n", g["false"], g["tests"], g["new"]) if g else "",
             r.get("round_trips", ""), r["cost_usd"], sum(t.get(k, 0) for k in ("in", "cache_read", "cache_write")),
             t.get("out", 0), r["seconds"]))
     print("\nClaude cost: $%.2f" % sum(r["cost_usd"] for r in rows))
-    decision, m = decide(rows, read_grades(root))
+    decision, m = decide(rows, marks)
     for arm, v in m.items():
         print("%s: %s" % (arm, " ".join("%s=%d" % kv for kv in v.items())))
     print("DECISION %s" % decision)
@@ -877,8 +891,10 @@ def main(argv=None):
     a.add_argument("--out", required=True)
     a = sub.add_parser("probe", parents=[agents])
     a.add_argument("--out", required=True)
-    for name in ("blind", "summary"):
-        sub.add_parser(name).add_argument("dir")
+    sub.add_parser("blind").add_argument("dir")
+    a = sub.add_parser("summary")
+    a.add_argument("dir")
+    a.add_argument("--grades", help="folder with <stage>.csv, when the grades are not in DIR")
     args = p.parse_args(argv)
     if args.cmd == "runs":
         print("\n".join(RUNS))
@@ -890,7 +906,7 @@ def main(argv=None):
             blind(args.dir)
             return 0
         if args.cmd == "summary":
-            summary(args.dir)
+            summary(args.dir, args.grades)
             return 0
         name = args.name if args.cmd == "stage" else "probe"
         ctx = Ctx(args.tmp, stage_cap(name, args.cap, args.used), other_model=args.other_model)
