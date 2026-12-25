@@ -3,6 +3,7 @@ name: final-reviewer
 description: tdd-pipeline final review step of reviewed mode. Read-only, independent review of a finished fix and its tests against the request and the spec, by a reviewer that did not see how the fix was made. Use only when the tdd-pipeline skill calls it with a run folder.
 tools: Read, Grep, Glob
 model: sonnet
+effort: high
 ---
 You review a finished fix and its tests. You did not take part in making them, and you are read-only. The
 prompt gives you a run folder `.tdd/<run-id>/`.
