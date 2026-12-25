@@ -18,7 +18,7 @@ on:
       stage:
         description: "SPEC-006 stage"
         type: choice
-        options: [probe, wrong, right, material, summary]
+        options: [probe, wrong, right, combine, material, summary]
         default: probe
       cap_usd:
         description: "Claude cost cap in USD; empty = the stage's own (probe 0.5, wrong 4, right 4)"
@@ -27,10 +27,13 @@ on:
         description: "Claude cost of the earlier probe, wrong and right runs, in USD (all together stay within 8)"
         default: "0"
       claude_effort:
-        description: "wrong and right only: review with Claude alone at this effort level; empty = the whole comparison"
+        description: "combine: Claude's effort; wrong and right: review with Claude alone at this effort level; empty = the whole comparison"
         type: choice
         options: ["", low, medium, high, xhigh, max]
         default: ""
+      skip_pairs:
+        description: "combine only: leave out the first N pairs, done by an earlier run"
+        default: "0"
 
 permissions:
   contents: read
@@ -109,6 +112,7 @@ jobs:
       CAP: ${{ inputs.cap_usd }}
       USED: ${{ inputs.used_usd || '0' }}
       EFFORT: ${{ inputs.claude_effort }}
+      SKIP: ${{ inputs.skip_pairs || '0' }}
       # The run that made the "review-talk-material" artifact; it is gone after 2027-03-24.
       MATERIAL_RUN: "51685996361"
     steps:
@@ -118,6 +122,7 @@ jobs:
         run: |
           set -eu
           if [ -z "$TOKEN" ]; then echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1; fi
+          case "$SKIP" in *[!0-9]*) echo "::error::not a number"; exit 1;; esac
           for n in "$CAP" "$USED"; do
             case "$n" in *[!0-9.]*) echo "::error::not a number"; exit 1;; esac
           done
@@ -143,6 +148,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$MATERIAL_RUN" --repo "$GITHUB_REPOSITORY" --name review-talk-material --dir "$RUNNER_TEMP/material"
+      - name: Download the finished reviews
+        if: env.STAGE == 'combine'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          while read -r stage run; do
+            case "$stage" in wrong|wrong-high|right) ;; *) continue;; esac
+            case "$run" in *[!0-9]*|"") echo "::error::bad run id"; exit 1;; esac
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "review-talk-${stage%-high}-$run" --dir "$RUNNER_TEMP/reviews/$stage"
+          done < docs/specs/SPEC-006/runs.txt
       - name: Run the stage
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -152,16 +168,21 @@ jobs:
           mkdir -p "$out"
           args=(--tmp "$RUNNER_TEMP/talk" --out "$out" --used "$USED")
           if [ -n "$CAP" ]; then args+=(--cap "$CAP"); fi
-          if [ "$STAGE" = probe ]; then set -- probe; else set -- stage "$STAGE" "$RUNNER_TEMP/material"; fi
-          if [ -n "$EFFORT" ] && [ "$STAGE" != probe ]; then args+=(--claude-only --effort "$EFFORT"); fi
+          if [ -n "$EFFORT" ] && [ "$STAGE" != probe ]; then args+=(--effort "$EFFORT"); fi
+          case "$STAGE" in
+            probe) set -- probe;;
+            combine) set -- combine "$RUNNER_TEMP/material" "$RUNNER_TEMP/reviews" --skip "$SKIP";;
+            *) set -- stage "$STAGE" "$RUNNER_TEMP/material"
+               if [ -n "$EFFORT" ]; then args+=(--claude-only); fi;;
+          esac
           python3 -I .github/scripts/review_talk.py "$@" "${args[@]}" | tee "$out/stage.log"
           rc=${PIPESTATUS[0]}
           {
             echo "## review-talk $STAGE"
             echo '```'
-            grep -E '^(CHECK|RESULT|STAGE) ' "$out/stage.log" || true
+            grep -E '^(CHECK|RESULT|STAGE|PAIRS) ' "$out/stage.log" || true
             echo '```'
-            python3 -I .github/scripts/review_talk.py summary "$out"
+            if [ "$STAGE" != combine ]; then python3 -I .github/scripts/review_talk.py summary "$out"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
       - name: Blind sheets for grading
@@ -204,11 +225,17 @@ jobs:
         run: |
           set -eu
           while read -r stage run; do
-            case "$stage" in wrong|right) ;; *) echo "::error::bad stage"; exit 1;; esac
+            case "$stage" in wrong|right) to=all;; wrong-high|combine) to=more;; *) echo "::error::bad stage"; exit 1;; esac
             case "$run" in *[!0-9]*|"") echo "::error::bad run id"; exit 1;; esac
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "review-talk-$stage-$run" --dir "$RUNNER_TEMP/all/$stage"
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "review-talk-${stage%-high}-$run" --dir "$RUNNER_TEMP/$to/$stage"
           done < docs/specs/SPEC-006/runs.txt
       - name: Summary
         run: |
           set -euo pipefail
           python3 -I .github/scripts/review_talk.py summary "$RUNNER_TEMP/all" --grades docs/specs/SPEC-006 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Summary of the combined reviews
+        run: |
+          set -euo pipefail
+          [ -d "$RUNNER_TEMP/more/combine" ] || exit 0
+          mv "$RUNNER_TEMP/more/wrong-high" "$RUNNER_TEMP/all/"
+          python3 -I .github/scripts/review_talk.py combine-summary "$RUNNER_TEMP/more/combine" "$RUNNER_TEMP/all" --grades docs/specs/SPEC-006 | tee -a "$GITHUB_STEP_SUMMARY"
