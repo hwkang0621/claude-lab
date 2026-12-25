@@ -463,7 +463,7 @@ def read_grades(root, sheet):
 
 def measure(found, grades):
     done = {k: v for k, v in found.items() if v["set"][1]["status"] == "ok"}
-    m = {"tried": len(found), "finished": len(done), "graded": all((n, r, w) in grades for n, r in done for w in WAYS)}
+    m = {"rounds": len({r for _, r in found}), "finished": len(done), "graded": all((n, r, w) in grades for n, r in done for w in WAYS)}
     for way in WAYS:
         marks = [grades[(n, r, way)] for n, r in done if (n, r, way) in grades]
         m[way] = {"filled": sum(g["filled"] for g in marks), "wrong": sum(g["wrong"] for g in marks),
@@ -473,7 +473,7 @@ def measure(found, grades):
 
 def decide(m):
     """SPEC-007 "\ud310\ub2e8 \uae30\uc900": the first row that fits."""
-    if m["tried"] < len(RUNS) * len(REPS) or not m["graded"]:
+    if m["rounds"] < len(REPS) or not m["graded"]:
         return "incomplete"
     if m["finished"] < 6:
         return "no-conclusion"
@@ -502,7 +502,8 @@ def summary(root, sheet=None):
                     r["cost_usd"], r["seconds"], r.get("lines", "")))
     m = measure(found, grades)
     print("\nClaude cost: $%.2f" % sum(r["cost_usd"] for _, r in rt.results(root) if r["arm"] == "set"))
-    print("sets: tried=%d finished=%d" % (m["tried"], m["finished"]))
+    # A set the cost cap kept from starting has no result; it counts as not finished.
+    print("sets: finished=%d of %d" % (m["finished"], len(RUNS) * len(REPS)))
     for way in WAYS:
         print("%s: %s" % (way, " ".join("%s=%s" % kv for kv in m[way].items())))
     print("DECISION %s" % decide(m))
