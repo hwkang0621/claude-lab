@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '## AI 동향과 업무 활용[^#]*(?:v9\.4\.0|allowed-tools)'
+pattern: '## AI 동향과 업무 활용[^#]*\*\*[^*\n]*(?:v9\.4\.0|allowed-tools)'
 match: not_contains
-# The same release is not written a second time under the AI section.
+# The release under 중요 gets no second entry (a bold title) under the AI section; a passing mention is fine.
 ---

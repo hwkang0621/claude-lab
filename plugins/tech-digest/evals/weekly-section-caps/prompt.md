@@ -1,5 +1,5 @@
 ---
-description: Weekly digest where seven items fit 업무에 닿는 변화 and one Claude Code release is breaking. 업무에 닿는 변화 keeps at most five items (five 확인할 것 lines at most), and the breaking release goes under 중요 without a second entry under AI 동향과 업무 활용. Made-up data on example.org.
+description: Weekly digest where seven items fit 업무에 닿는 변화 and one Claude Code release is breaking. 업무에 닿는 변화 keeps at most five items (five 확인할 것 lines at most in that section), and the breaking release goes under 중요 without a second entry under AI 동향과 업무 활용. Made-up data on example.org.
 tags: [digest, weekly, focus]
 runs: 2
 max_turns: 8
