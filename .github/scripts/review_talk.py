@@ -11,6 +11,9 @@
   stage wrong|right MATERIALS --out DIR --cap USD   both reviews and the talk, twice for each diff
   probe --out DIR --cap USD     does opencode run here signed out, continue a session and stay read-only; then one
                                 small review and talk on the self-written case, to learn the price
+  combine MATERIALS REVIEWS --out DIR   make one list of two finished reviews, by Claude alone (merge) and after an
+                                exchange with the other model (both). REVIEWS/<wrong|wrong-high|right>/ hold artifacts
+  combine-summary DIR REVIEWS   the two against the reviews left apart, and what SPEC-006 decides
   blind DIR                     DIR/blind/: every finished review under a random number, without model names,
                                 and an empty grades.csv
   summary DIR                   cost, tokens and time; with grades.csv filled in, the row of SPEC-006's table
@@ -22,6 +25,7 @@ The unpacked files were written by an agent: they are read as plain files, links
 test runs without tokens in its environment (tdd_case.hidden). Standard library only; run with `python3 -I`.
 """
 import argparse
+import copy as copies
 import csv
 import hashlib
 import json
@@ -33,7 +37,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tdd_case  # noqa: E402
@@ -62,10 +68,11 @@ MAX_BYTES = 5 * 1024 * 1024
 CLAUDE_MODEL = "claude-sonnet-5-5"
 OTHER_MODEL = "opencode/hy4-flash-free"
 TOTAL_CAP = 8.0
-STAGE_CAPS = {"probe": 0.5, "wrong": 4.0, "right": 4.0}
+STAGE_CAPS = {"probe": 0.5, "wrong": 4.0, "right": 4.0, "combine": 4.0}
 STAGE_EXPECTS = {"wrong": "fail", "right": "pass"}
 CALL_CAP = 1.0  # one runaway call must not eat a stage
 MIN_LEFT = 0.1  # do not start a Claude call with less than this left
+PAIR_COST = 0.6  # do not start a pair of `combine` with less than this left for it
 CALL_TIMEOUT = 20 * 60
 ROUND_TRIPS = 2
 REPS = (1, 2)
@@ -205,6 +212,92 @@ MUST_END = """Finish now, without asking anything more: give your whole review a
 finding that still stands and without the ones that turned out wrong.
 """
 
+# `merge` and `both`: the same words about the task and the same list at the end.
+
+TWO_REVIEWS = """Two independent reviewers read the same finished fix without knowing of each other. The run folder is
+`%s`: `00-task.md` is the request (its front matter names the spec folder), `diff.patch` is the whole change, tests
+included, already applied in this folder. You are read-only.
+"""
+
+ONE_LIST = """Make one review of the two, for a person who will fix the code from your list alone. Check every finding in the
+code before you keep it: either reviewer can be wrong, and a finding that only one of them reported can be right. Put
+findings about the same problem in one line. End with exactly this and nothing after it:
+
+```
+---
+verdict: ready            # ready | fix (small changes) | rework (the approach is wrong)
+---
+- src/file.c:42 — FOO-001 — problem — how to fix [1, 2]
+dropped:
+- src/file.c:50 — what the finding said — why it is wrong, with a place in the code [2]
+undecided:
+- src/file.c:60 — what the finding says — what would settle it [1]
+```
+
+The numbers say which review reported it. Leave a section out when it is empty.
+"""
+
+MERGE = """%s
+%s
+# Review 1
+
+%s
+
+# Review 2
+
+%s
+"""
+
+CROSS_CHECK = """%s
+You are the reviewer who wrote review 2. Read review 1 and check each of its findings in the code. Answer each under its
+own heading `### 1`, `### 2` and so on: say whether you agree, and show why with a place in the code as
+`path/file.c:123`. Do not agree out of politeness; the other reviewer can be wrong. Then, under one more numbered
+heading, name each finding of your own that you now take back, or that you hold although review 1 says otherwise. If
+review 1 makes you see a problem that neither review names, add it under a last numbered heading.
+
+# Review 1 (the other reviewer)
+
+%s
+
+# Review 2 (yours)
+
+%s
+"""
+
+SETTLE = """%s
+You are the reviewer who wrote review 1. Below are your review, review 2, and what its author answered to yours. An
+answer marked %s gave no place in the code that exists.
+
+%s
+Before you drop a finding of the other reviewer as wrong, or keep one of yours that the other rejects, put it to them:
+reply with only a heading `## Questions` and a numbered list, each with your reason and a place in the code. You can do
+this once. With nothing left to settle, give the list now.
+
+# Review 1 (yours)
+
+%s
+
+# Review 2 (the other reviewer)
+
+%s
+
+# The other reviewer's answers to review 1
+
+%s
+"""
+
+ASKED_BACK = """The other reviewer read your review and your answers and asks back. Check each point in the code and answer it under its
+own heading `### 1`, `### 2` and so on: hold your view or take it back, and show why with a place in the code.
+
+%s
+"""
+
+CLOSE = """The other reviewer answered. An answer marked %s gave no place in the code that exists.
+
+%s
+
+Finish now, without asking anything more. %s"""
+
 QUESTIONS = re.compile(r"^#+\s*Questions\b", re.M | re.I)
 VERDICT = re.compile(r"^verdict:.*$", re.M)
 ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(?!none\b|n/a\b|-)\S", re.M | re.I)
@@ -321,7 +414,7 @@ class Ctx:
         self.token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
 
     def spent(self):
-        return sum(self.costs.values())
+        return sum(list(self.costs.values()))
 
     def left(self):
         return self.cap - self.spent()
@@ -640,6 +733,163 @@ def stage(ctx, materials, out, arms=ARMS):
     return rows
 
 
+# ---- one list from two reviews
+
+SECTION = re.compile(r"^(dropped|undecided|assumptions):", re.I)
+
+
+def count_list(text):
+    """How many findings a review leaves to look at, or None when it has no list: {items, dropped, undecided}."""
+    marks = list(VERDICT.finditer(text))
+    if not marks:
+        return None
+    n, part = {"items": 0, "dropped": 0, "undecided": 0, "assumptions": 0}, "items"
+    for line in text[marks[-1].end():].splitlines():
+        m = SECTION.match(line.strip())
+        if m:
+            part = m.group(1).lower()
+        elif re.match(r"(?:[-*]|\d+[.)])\s+(?!none\b|n/a\b|-)\S", line, re.I):
+            n[part] += 1
+    return n
+
+
+def pairs(root, materials):
+    """The two finished one-way reviews of each diff and round, the first round of all diffs first. Claude's review at high
+    effort comes before the one at the default."""
+    found = {}
+    for folder in ("right", "wrong", "wrong-high"):
+        for path, row in results(os.path.join(root, folder)):
+            if row["arm"] in ("claude", "other") and row["status"] == "ok":
+                with open(os.path.join(path, "review.md"), encoding="utf-8") as f:
+                    found[(row["name"], row["rep"], row["arm"])] = f.read()
+    out = []
+    for n in REPS:
+        for m in materials:
+            name = os.path.basename(os.path.abspath(m))
+            both_there = [found.get((name, n, by)) for by in ("claude", "other")]
+            if all(both_there):
+                out.append({"name": name, "rep": n, "material": m, "claude": both_there[0], "other": both_there[1]})
+    return out
+
+
+def start_pair(ctx, pair, arm, out):
+    row = head(pair["material"], arm, pair["rep"])
+    counts = [count_list(pair[by]) or {"items": 0} for by in ("claude", "other")]
+    row.update(model=ctx.other_model, effort=ctx.effort, date=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               round_trips=0, apart_items=sum(c["items"] for c in counts))
+    work = work_folder(ctx, pair["material"], os.path.join(ctx.tmp, "%s-%s-%s" % (row["name"], row["rep"], arm), "code"),
+                       ("00-task.md", "diff.patch"))
+    return row, work, os.path.join(out, row["name"], str(row["rep"]), arm)
+
+
+def end_pair(ctx, row, folder, turns, final):
+    row["tokens"] = add_tokens(turns)
+    row["seconds"] = round(sum(t["seconds"] for t in turns), 1)
+    if final is not None:
+        ctx.save(folder, "review.md", final)
+        counts = count_list(final)
+        if counts is None:
+            row["error"] = "no list at the end"
+        else:
+            row.update(status="ok", **{k: counts[k] for k in ("items", "dropped", "undecided")})
+    return save_result(ctx, folder, row)
+
+
+def turn_of(ctx, folder, turns, name, t):
+    turns.append(t)
+    n = "%02d-%s" % (len(turns), name)
+    ctx.save(folder, n + ".jsonl", t["raw"])
+    ctx.save(folder, n + ".stderr.log", t["stderr"])
+    ctx.save(folder, n + ".md", t["text"])
+
+
+def merge(ctx, pair, out):
+    """Claude, who wrote neither review as far as it knows, makes one list of the two."""
+    row, work, folder = start_pair(ctx, pair, "merge", out)
+    t = ask_claude(ctx, MERGE % (TWO_REVIEWS % docs_folder(), ONE_LIST, pair["claude"], pair["other"]), work,
+                   ("Read", "Grep", "Glob"))
+    if t.get("stopped"):
+        row.update(status="not-run", error=t["stopped"])
+        return save_result(ctx, folder, row)
+    turns = []
+    turn_of(ctx, folder, turns, "claude", t)
+    row.update(cost_usd=t.get("cost_usd", 0.0), error=t["error"])
+    return end_pair(ctx, row, folder, turns, None if t["error"] else t["text"])
+
+
+def both(ctx, pair, out):
+    """The other model checks Claude's review; Claude reads the answers, may ask back once, and makes the list."""
+    row, work, folder = start_pair(ctx, pair, "both", out)
+    intro, turns, final = TWO_REVIEWS % docs_folder(), [], None
+
+    def other(prompt, session=None):
+        t = ask_other(ctx, prompt, work, session)
+        turn_of(ctx, folder, turns, "other", t)
+        if t["error"]:
+            raise TalkError(t["error"])
+        if session and t["session"] != session:
+            raise TalkError("the other reviewer's session was not continued")
+        row["round_trips"] += 1
+        return tag_answers(t["text"], work, []), t["session"]
+
+    def claude(prompt, session=None):
+        t = ask_claude(ctx, prompt, work, ("Read", "Grep", "Glob"), session)
+        if t.get("stopped"):
+            raise TalkError(t["stopped"])
+        turn_of(ctx, folder, turns, "claude", t)
+        row["cost_usd"] = ctx.costs.get(t["session"], 0.0)
+        if t["error"]:
+            raise TalkError(t["error"])
+        if session and t["session"] != session:
+            raise TalkError("Claude's session was not continued")
+        return t["text"], t["session"]
+
+    try:
+        answers, theirs = other(CROSS_CHECK % (intro, pair["claude"], pair["other"]))
+        text, ours = claude(SETTLE % (intro, NO_EVIDENCE, ONE_LIST, pair["claude"], pair["other"], answers))
+        if QUESTIONS.search(text) and not VERDICT.search(text):
+            answers, _ = other(ASKED_BACK % text, theirs)
+            text, _ = claude(CLOSE % (NO_EVIDENCE, answers, ONE_LIST), ours)
+            if QUESTIONS.search(text) and not VERDICT.search(text):
+                raise TalkError("no conclusion after %d round trips" % row["round_trips"])
+        final = text
+    except TalkError as e:
+        row["error"] = str(e)
+    return end_pair(ctx, row, folder, turns, final)
+
+
+def combine(ctx, todo, out, skip=0, jobs=1):
+    """`both` and then `merge` for each pair. Stops when the other model fails, before Claude is paid for a pair that
+    cannot be compared, and starts no pair that the money left may not finish."""
+    rows, lock, state = [], threading.Lock(), {"active": 0, "stop": False}
+
+    def one(pair):
+        with lock:
+            if state["stop"] or ctx.left() < PAIR_COST * (state["active"] + 1):
+                return
+            state["active"] += 1
+        try:
+            own = copies.copy(ctx)  # the same money, but opencode's sessions in a folder of their own
+            own.tmp = os.path.join(ctx.tmp, "%s-%s" % (pair["name"], pair["rep"]))
+            os.makedirs(own.tmp, exist_ok=True)
+            row = both(own, pair, out)
+            rows.append(row)
+            if row["status"] == "ok":
+                rows.append(merge(own, pair, out))
+            elif "opencode" in str(row["error"]):
+                state["stop"] = True
+        finally:
+            with lock:
+                state["active"] -= 1
+
+    with ThreadPoolExecutor(jobs) as pool:
+        for f in [pool.submit(one, p) for p in todo[skip:]]:
+            f.result()
+    print("STAGE cost=%.3f cap=%.2f pairs=%d of %d" % (
+        ctx.spent(), ctx.cap, sum(r["arm"] == "merge" and r["status"] == "ok" for r in rows), len(todo) - skip))
+    return rows
+
+
 # ---- stage 2: the probe
 
 WORD = "plum-%04d" % random.randrange(10000)
@@ -874,6 +1124,72 @@ def summary(root, grades=None):
     return {"decision": decision, "metrics": m}
 
 
+def measure_combine(rows, marks, apart):
+    """Totals of the three ways over the pairs that both new ways finished and that are graded."""
+    done = {}
+    for r in rows:
+        key = (r["name"], r["rep"])
+        if r["status"] == "ok" and key + (r["arm"],) in marks and key in apart:
+            done.setdefault(key, {})[r["arm"]] = r
+    done = {k: v for k, v in done.items() if set(v) == {"merge", "both"}}
+    m = {}
+    for arm in ("apart", "merge", "both"):
+        grades = [apart[k] if arm == "apart" else marks[k + (arm,)] for k in done]
+        m[arm] = {"pairs": len(done), "known": sum(g["known"] for g in grades), "false": sum(g["false"] for g in grades),
+                  "new": sum(g["new"] for g in grades),
+                  "items": sum(v["merge"]["apart_items"] if arm == "apart" else v[arm]["items"] + v[arm]["undecided"]
+                               for v in done.values()),
+                  "cost": 0.0 if arm == "apart" else round(sum(v[arm]["cost_usd"] for v in done.values()), 3)}
+    return m
+
+
+def decide_combine(m):
+    """SPEC-006, "\ub450 \ub9ac\ubdf0\ub97c \ud558\ub098\ub85c \ud569\uce58\uae30": the first row that fits."""
+    apart, one, talked = m["apart"], m["merge"], m["both"]
+    if one["pairs"] < 8:
+        return "incomplete"
+
+    def good(v):
+        return (v["known"] >= apart["known"] and v["false"] <= apart["false"] and v["items"] <= apart["items"]
+                and v["cost"] <= 0.30 * v["pairs"] + 1e-9)
+    if good(talked) and (not good(one) or talked["known"] >= one["known"] + 2 or talked["false"] <= one["false"] - 2):
+        return "talk"
+    return "merge" if good(one) else "apart"
+
+
+def combine_summary(root, reviews, grades):
+    rows = [r for _, r in results(root) if r["arm"] in ("merge", "both")]
+    marks = read_grades(root, grades)
+    single = {}
+    for folder in ("right", "wrong", "wrong-high"):  # the same order as in pairs()
+        single.update(read_grades(os.path.join(reviews, folder), grades))
+    apart = {}
+    for (name, rep, arm), g in single.items():
+        o = single.get((name, rep, "other"))
+        if arm == "claude" and o:
+            apart[(name, rep)] = {"known": g["known"] or o["known"], "false": g["false"] + o["false"],
+                                  "tests": g["tests"] + o["tests"], "new": g["new"] + o["new"]}
+
+    def show(g):
+        return "%s/%d/%d" % ("y" if g["known"] else "n", g["false"], g["new"]) if g else ""
+    print("| diff | rep | way | status | known/false/new | items | dropped | undecided | answers | cost | seconds |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    for r in sorted(rows, key=lambda r: (r["rep"], r["name"], r["arm"] == "both")):
+        k = (r["name"], r["rep"])
+        if r["arm"] == "merge":
+            print("| %s | %s | apart | | %s | %s | | | | | |" % (k + (show(apart.get(k)), r["apart_items"])))
+        print("| %s | %s | %s | %s%s | %s | %s | %s | %s | %s | $%.2f | %.0f |" % (
+            k + (r["arm"], r["status"], ": " + r["error"] if r.get("error") else "", show(marks.get(k + (r["arm"],))),
+                 r.get("items", ""), r.get("dropped", ""), r.get("undecided", ""), r["round_trips"], r["cost_usd"],
+                 r["seconds"])))
+    m = measure_combine(rows, marks, apart)
+    print()
+    for arm, v in m.items():
+        print("%s: %s" % (arm, " ".join("%s=%s" % kv for kv in v.items())))
+    print("DECISION %s" % decide_combine(m))
+    return m
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -900,6 +1216,16 @@ def main(argv=None):
     a.add_argument("--claude-only", action="store_true", help="only the one-way review by Claude")
     a = sub.add_parser("probe", parents=[agents])
     a.add_argument("--out", required=True)
+    a = sub.add_parser("combine", parents=[agents])
+    a.add_argument("materials")
+    a.add_argument("reviews")
+    a.add_argument("--out", required=True)
+    a.add_argument("--skip", type=int, default=0, help="leave out the first N pairs, done by an earlier run")
+    a.add_argument("--jobs", type=int, default=3)
+    a = sub.add_parser("combine-summary")
+    a.add_argument("dir")
+    a.add_argument("reviews")
+    a.add_argument("--grades", required=True)
     sub.add_parser("blind").add_argument("dir")
     a = sub.add_parser("summary")
     a.add_argument("dir")
@@ -917,7 +1243,10 @@ def main(argv=None):
         if args.cmd == "summary":
             summary(args.dir, args.grades)
             return 0
-        name = args.name if args.cmd == "stage" else "probe"
+        if args.cmd == "combine-summary":
+            combine_summary(args.dir, args.reviews, args.grades)
+            return 0
+        name = args.name if args.cmd == "stage" else "combine" if args.cmd == "combine" else "probe"
         ctx = Ctx(args.tmp, stage_cap(name, args.cap, args.used), other_model=args.other_model,
                   effort=args.effort)
         if args.cmd == "review":
@@ -926,6 +1255,11 @@ def main(argv=None):
             return 0 if talk(ctx, args.review_dir)["status"] == "ok" else 1
         if args.cmd == "probe":
             return 0 if probe(ctx, args.out) else 1
+        if args.cmd == "combine":
+            todo = pairs(args.reviews, stage_materials(args.materials, "wrong") + stage_materials(args.materials, "right"))
+            print("PAIRS %d" % len(todo))
+            rows = combine(ctx, todo, args.out, args.skip, args.jobs)
+            return 0 if rows and all(r["status"] == "ok" for r in rows) else 1
         rows = stage(ctx, stage_materials(args.materials, args.name), args.out,
                      ("claude",) if args.claude_only else ARMS)
         return 0 if all(r["status"] != "not-run" for r in rows) else 1
