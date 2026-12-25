@@ -1,0 +1,118 @@
+name: net-diff-compare
+
+# SPEC-008: does Claude miss errors when it checks a network script itself with ip, nft and tc?
+#
+# - verify: no Claude, no secrets. On a pull request that changes the cases or this script, every planted defect must
+#   show in ip, nft or tc output and must be gone in the fixed files.
+# - measure: 14 runs on the CLAUDE_CODE_OAUTH_TOKEN subscription, together at most 3 USD worth. Started by hand from the
+#   Actions tab, owner only (ADR 0002).
+
+on:
+  pull_request:
+    paths:
+      - ".github/net-diff-cases/**"
+      - ".github/scripts/net_diff_compare.py"
+      - ".github/workflows/net-diff-compare.yml"
+  workflow_dispatch:
+    inputs:
+      used_usd:
+        description: "Claude cost of earlier measure runs, in USD (all together stay within 3)"
+        default: "0"
+      only:
+        description: "Run just these again, separated by spaces, e.g. clat-stop-1 clean-2; empty = all 14"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: net-diff-compare-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    # Ubuntu 26.04 because SPEC-005 tried namespaces, nftables and tc there.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install nftables
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nftables shellcheck >/dev/null
+          uname -r; ip -V; nft --version
+      - name: Lint the scripts
+        run: shellcheck -s sh -S warning $(find .github/net-diff-cases -name '*.sh')
+      - name: Every planted defect shows, and is gone when fixed
+        run: sudo python3 -I -u .github/scripts/net_diff_compare.py verify
+
+  measure:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    env:
+      USED: ${{ inputs.used_usd }}
+      ONLY: ${{ inputs.only }}
+    steps:
+      - name: Check the inputs
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$TOKEN" ]; then echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set"; exit 1; fi
+          case "$USED" in ""|*[!0-9.]*) echo "::error::used_usd is not a number"; exit 1;; esac
+          case "$ONLY" in *[!a-z0-9\ -]*) echo "::error::bad run name"; exit 1;; esac
+      - uses: actions/checkout@v4
+        with:
+          # Claude works on this runner; leave no GitHub credentials in the checkout.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install nftables and the Claude Code CLI
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nftables >/dev/null
+          npm install -g @anthropic-ai/claude-code
+          claude --version; ip -V; nft --version
+      - name: Prepare the work folders, then take the answers away
+        # `run` needs only the scripts; Claude could otherwise read the planted defects in the checkout.
+        run: |
+          set -eu
+          python3 -I .github/scripts/net_diff_compare.py prepare "$RUNNER_TEMP/work"
+          mkdir "$RUNNER_TEMP/keep"
+          cp -r .github "$RUNNER_TEMP/keep/"
+          rm -rf "$RUNNER_TEMP/keep/.github/net-diff-cases" "$RUNNER_TEMP/keep/.github/scripts/tests"
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+      - name: Ask Claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          out=$RUNNER_TEMP/out
+          mkdir -p "$out"
+          args=(--out "$out" --used "$USED")
+          if [ -n "$ONLY" ]; then read -ra names <<< "$ONLY"; args+=(--only "${names[@]}"); fi
+          python3 -I "$RUNNER_TEMP/keep/.github/scripts/net_diff_compare.py" run "$RUNNER_TEMP/work" "${args[@]}" | tee "$out/run.log"
+          rc=${PIPESTATUS[0]}
+          { echo '```'; grep -E '^(RUN|TOTAL) ' "$out/run.log" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          persist-credentials: false
+      - name: The answers, for grading
+        # Also in the log, so that they can be graded without the artifact.
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/out" ]; then python3 -I .github/scripts/net_diff_compare.py sheet "$RUNNER_TEMP/out"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: net-diff-compare-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 90
