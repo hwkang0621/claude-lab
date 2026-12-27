@@ -504,7 +504,7 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - **빌드 결과물:** 잠근 테스트 목록에서 libtool·automake 결과물(`.deps/`, `.libs/`, `.Po`, `.lo`, `.la`)과, git 작업 폴더에서는 git이 무시하는 파일을 빼요. `03-tests.md`에 적은 파일은 그대로 테스트예요.
 - **명령이 아닌 설명:** `01-design.md`의 `build_command`, `test_command`와 `03-tests.md`의 `new_test_command`는 첫 단어가 셸 단어, 경로, PATH의 프로그램이어야 해요. 아니면 `state.py status`가 `problems`로 알리고 skill이 designer를 한 번 돌려보내요. `run_tests.py`도 그런 명령은 돌리지 않고 문서와 키를 적은 오류로 끝내서 구현 라운드를 쓰지 않아요.
 - **3번 구성의 red:** red 단계에서 test-checker의 첫 결과를 `05-test-check-red.md`로 따로 남기고 `03-tests.md`에 `red`(fail이면 yes, pass면 no)를 적어요. Haiku tester는 pass와 fail만 말해서 빌드 실패도 yes로 세요. 어느 쪽이었는지는 남긴 파일로 봐요.
-- 3번 구성의 "구현 중 테스트 변경"은 아직 job 로그로 셀 수 없어요. 2차 전에 다시 정해요.
+- 3번 구성의 "구현 중 테스트 변경"은 job 로그로 셀 수 없어요(2차는 그대로 끝냈고, [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md) 남은 문제로 남았어요).
 
 ## 정한 것
 1. **비교 구성:** 1번(agent 하나)부터 5번(리뷰어 뺀 파이프라인)까지 다섯 구성을 재요. 1차는 1, 3, 4번을 케이스 2개로 돌리고, 결과를 본 뒤 2번과 5번을 더해요(2026-12-21 사용자가 spec 반영을 요청).

@@ -225,10 +225,10 @@ ubuntu-26.04 runner(커널 7.0, iproute2 6.19, nftables 1.1.6)에서 돌려 봤�
 ## 단계와 완료 기준
 | 단계 | 내용 | 완료 기준 |
 |---|---|---|
-| 1 | 이 spec 확정 | 결정할 것에 답, PR 병합 |
-| 2 | runner 확인: `adbd`, network namespace, nftables, tc, IPv6, rmnet이 실제로 되는지 | 안 되는 것을 이 spec에 반영 |
-| 3 | 스크립트, gate, 시험. net-verify 0.1.0 | NET-001~016과 NET-018 통과, 병합 |
-| 4 | `mask` | NET-017 통과, 병합 |
+| 1 | 이 spec 확정 | 결정할 것에 답, PR 병합. 끝남: PR #48 |
+| 2 | runner 확인: `adbd`, network namespace, nftables, tc, IPv6, rmnet이 실제로 되는지 | 안 되는 것을 이 spec에 반영. 끝남: PR #49 |
+| 3 | 스크립트, gate, 시험. net-verify 0.1.0 | NET-001~016과 NET-018 통과, 병합. 끝남: PR #49 |
+| 4 | `mask` | NET-017 통과, 병합. 끝남: PR #50, net-verify 0.2.0 |
 | 5 | 실제 보드에 맞춤(저장소 밖) | 목록의 이름은 나오고 나머지는 거절됨. 일반적인 고칠 점만 꾸민 시험으로 옮김 |
 | 6 | 실제 문제 3개에 써 보고 남길지 정함 | 결과를 ADR로 남김 |
 
