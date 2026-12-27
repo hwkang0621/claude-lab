@@ -219,6 +219,44 @@ class ExcerptTest(unittest.TestCase):
         got = run_tests.excerpt("\n".join(lines))
         self.assertIn("src/a.c:10:5: error: bad token", got)
 
+    def _asan_report(self):
+        """The shape of a real report: the error line, short stacks, then a long shadow memory dump."""
+        return (["=" * 65,
+                 "==101==ERROR: AddressSanitizer: heap-use-after-free on address 0x502000000014",
+                 "READ of size 4 at 0x502000000014 thread T0",
+                 "    #0 0x55d0c0de0001 in use_item src/item.c:6",
+                 "    #1 0x55d0c0de0002 in main tests/test_item.c:7"]
+                + ["  0x502000000%03x: fa fa fa fa fa fa fa fa" % (i * 16) for i in range(50)]
+                + ["==101==ABORTING"])
+
+    def test_keeps_address_sanitizer_error_before_make_line(self):
+        for noise in ([], self._build_noise()):
+            with self.subTest(noise_lines=len(noise)):
+                lines = noise + self._asan_report() + ["make: *** [Makefile:3: check] Error 1"]
+                got = run_tests.excerpt("\n".join(lines))
+                self.assertIn("==101==ERROR: AddressSanitizer: heap-use-after-free on address 0x502000000014", got)
+                self.assertIn("    #0 0x55d0c0de0001 in use_item src/item.c:6", got)
+                self.assertLessEqual(len(got), run_tests.EXCERPT_LINES)
+
+    def test_keeps_first_line_of_other_sanitizer_reports(self):
+        for first in ("==102==ERROR: LeakSanitizer: detected memory leaks",
+                      "WARNING: ThreadSanitizer: data race (pid=103)",
+                      "==104==WARNING: MemorySanitizer: use-of-uninitialized-value",
+                      "src/calc.c:3:40: runtime error: signed integer overflow"):
+            with self.subTest(first=first):
+                lines = (self._build_noise() + [first] + ["    detail %d" % i for i in range(30)]
+                         + ["make: *** [Makefile:3: check] Error 1"])
+                self.assertIn(first, run_tests.excerpt("\n".join(lines)))
+
+    def test_sanitizer_build_options_are_not_a_problem(self):
+        options = ["-- AddressSanitizer: ON", "UndefinedBehaviorSanitizer: enabled",
+                   "cc -g -fsanitize=address,undefined -c src/item.c -o src/item.o"]
+        lines = options + self._build_noise() + ["FAIL: test_item"]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("FAIL: test_item", got)
+        for line in options:
+            self.assertNotIn(line, got)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

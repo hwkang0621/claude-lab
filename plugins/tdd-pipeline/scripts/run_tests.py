@@ -47,7 +47,8 @@ MISSING_FUNC = (
 )
 OTHER_PROBLEM = re.compile(
     r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
-    r"|\b(?:Segmentation fault|Aborted|Assertion .* failed|Bus error)\b)"
+    r"|\b(?:Segmentation fault|Aborted|Assertion .* failed|Bus error)\b"
+    r"|\b(?:ERROR|WARNING): \w+Sanitizer: |: runtime error: )"  # first line of a sanitizer report
 )
 FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
 
