@@ -25,7 +25,7 @@ if it exists, and the existing tests. Do not read the design's body for how to f
 test_files: [tests/test_x.c]
 test_map:
   AREA-004: [test_rejects_suffix]
-new_test_command: make test     # runs the new tests; may run the whole suite
+new_test_command: make test     # narrowest command that builds and runs the new tests
 ---
 What each new test checks, one line each.
 ```

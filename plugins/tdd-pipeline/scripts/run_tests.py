@@ -45,7 +45,16 @@ MISSING_FUNC = (
     re.compile(r"call to undeclared function [`'\u2018\"](\w+)"),
     re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] (?:was not declared|undeclared)"),
 )
-FIRST_PROBLEM = re.compile(r"(error|FAIL|not ok|Assertion|Abort|Segmentation|timed out)", re.I)
+OTHER_PROBLEM = re.compile(
+    r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
+    r"|\b(?:Segmentation fault|Aborted|Assertion .* failed|Bus error)\b"
+    r"|\b(?:ERROR|WARNING): \w+Sanitizer: |: runtime error: "  # first line of a sanitizer report
+    # first line of a valgrind error; its banner and summary are also printed when nothing is wrong
+    r"|==\d+== (?:Invalid (?:read|write|free)\b|Mismatched free\b|Conditional jump or move depends"
+    r"|Use of uninitialised value|Syscall param |Source and destination overlap|Jump to the invalid address"
+    r"|Argument '\w+' of function|.* (?:definitely|possibly) lost in loss record|Possible data race))"
+)
+FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
 
 
 def command_error(run):
@@ -147,9 +156,20 @@ def classify_red(out, new_functions):
     return "build-error"
 
 
+def is_strong_problem(line):
+    return (any(pat.match(line) for pat in FAIL_PATTERNS)
+            or bool(COMPILER_ERROR.search(line))
+            or bool(OTHER_PROBLEM.search(line)))
+
+
 def excerpt(out):
     lines = out.splitlines()
-    idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(l)), max(0, len(lines) - EXCERPT_LINES))
+    # Prefer real failure, compiler or make lines over loose "error" words (e.g. -Werror, error.c).
+    idx = next((i for i, l in enumerate(lines) if is_strong_problem(l)), None)
+    if idx is None:
+        idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(l)), None)
+    if idx is None:
+        return lines[max(0, len(lines) - EXCERPT_LINES):]
     start = max(0, idx - 10)
     return lines[start:start + EXCERPT_LINES]
 

@@ -106,7 +106,7 @@ i. **Finish.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish`.
 No agents. You do each step yourself, in order, and the scripts and hooks still apply:
 
 1. Phase `design`: read the code, update the spec criteria (format in `handoff.md`), write `01-design.md`.
-2. `spec_trace.py`; phase `tests`: write the tests with `/* spec: ID */` comments and `03-tests.md`.
+2. `spec_trace.py`; phase `tests`: write the tests with `/* spec: ID */` comments and `03-tests.md` (keep `new_test_command` narrow so it builds and runs only the new tests, not unrelated checks).
 3. Phase `red`: `run_tests.py red`. Not `yes`: fix the tests once, then finish blocked.
 4. `snapshot_tests.py snapshot`; phase `implement`: change the source only. A hook refuses test edits.
 5. `run_tests.py green`; on fail, read `05-test-result.md` and fix the source; at most 3 rounds.

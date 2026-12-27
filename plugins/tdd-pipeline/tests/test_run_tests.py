@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import make_run, read, run_script, tddlib, write  # noqa: E402
+import run_tests  # noqa: E402
 
 
 class RunTestsBase(unittest.TestCase):
@@ -163,6 +164,126 @@ class GreenTest(RunTestsBase):
         self.call("green")
         r = run_script("run_tests.py", ["summary"], root=self.root)
         self.assertIn("status=pass", r.stdout)
+
+
+class ExcerptTest(unittest.TestCase):
+    def _build_noise(self, count=80):
+        return (["cc -Wall -Werror -c lib/error.c -o lib/error.lo",
+                 "cc -Wall -Werror -c lib/strerror.c -o lib/strerror.lo"]
+                + ["cc -Wall -c lib/file%d.c -o lib/file%d.lo" % (i, i) for i in range(count)])
+
+    def test_prefers_compiler_error_over_werror_and_error_filename(self):
+        lines = self._build_noise() + [
+            "tests/test-hdr.c:12:5: error: unknown type name 'foo_t'",
+            "make[2]: *** [Makefile:40: tests/test-hdr.o] Error 1",
+        ]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("tests/test-hdr.c:12:5: error: unknown type name 'foo_t'", got)
+        self.assertIn("make[2]: *** [Makefile:40: tests/test-hdr.o] Error 1", got)
+        self.assertNotIn("cc -Wall -Werror -c lib/error.c -o lib/error.lo", got)
+        self.assertLessEqual(len(got), run_tests.EXCERPT_LINES)
+
+    def test_prefers_make_failure_over_werror_and_error_filename(self):
+        lines = self._build_noise() + [
+            "missing exported symbol nl_foo",
+            "make[2]: *** [Makefile:80: check-headers] Error 1",
+        ]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("missing exported symbol nl_foo", got)
+        self.assertIn("make[2]: *** [Makefile:80: check-headers] Error 1", got)
+
+    def test_tightened_first_problem_skips_werror_and_error_filename(self):
+        lines = self._build_noise() + ["ERROR: header check failed"]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("ERROR: header check failed", got)
+        self.assertNotIn("cc -Wall -Werror -c lib/error.c -o lib/error.lo", got)
+
+    def test_prefers_strong_fail_over_earlier_error_colon_line(self):
+        lines = (["checking error: benign log before build"]
+                 + ["cc -c lib/file%d.c" % i for i in range(60)]
+                 + ["FAIL: test_bond_parse"])
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("FAIL: test_bond_parse", got)
+        self.assertNotIn("checking error: benign log before build", got)
+
+    def test_falls_back_to_tail_when_only_werror_and_filenames_match(self):
+        lines = self._build_noise() + ["unexpected check exit"]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertEqual(got[-1], "unexpected check exit")
+        self.assertEqual(len(got), run_tests.EXCERPT_LINES)
+
+    def test_keeps_first_strong_error_when_followed_by_make_line(self):
+        lines = (["src/a.c:10:5: error: bad token"]
+                 + ["more output %d" % i for i in range(60)]
+                 + ["make: *** [Makefile:10: all] Error 2"])
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("src/a.c:10:5: error: bad token", got)
+
+    def _asan_report(self):
+        """The shape of a real report: the error line, short stacks, then a long shadow memory dump."""
+        return (["=" * 65,
+                 "==101==ERROR: AddressSanitizer: heap-use-after-free on address 0x502000000014",
+                 "READ of size 4 at 0x502000000014 thread T0",
+                 "    #0 0x55d0c0de0001 in use_item src/item.c:6",
+                 "    #1 0x55d0c0de0002 in main tests/test_item.c:7"]
+                + ["  0x502000000%03x: fa fa fa fa fa fa fa fa" % (i * 16) for i in range(50)]
+                + ["==101==ABORTING"])
+
+    def test_keeps_address_sanitizer_error_before_make_line(self):
+        for noise in ([], self._build_noise()):
+            with self.subTest(noise_lines=len(noise)):
+                lines = noise + self._asan_report() + ["make: *** [Makefile:3: check] Error 1"]
+                got = run_tests.excerpt("\n".join(lines))
+                self.assertIn("==101==ERROR: AddressSanitizer: heap-use-after-free on address 0x502000000014", got)
+                self.assertIn("    #0 0x55d0c0de0001 in use_item src/item.c:6", got)
+                self.assertLessEqual(len(got), run_tests.EXCERPT_LINES)
+
+    def test_keeps_first_line_of_other_sanitizer_reports(self):
+        for first in ("==102==ERROR: LeakSanitizer: detected memory leaks",
+                      "WARNING: ThreadSanitizer: data race (pid=103)",
+                      "==104==WARNING: MemorySanitizer: use-of-uninitialized-value",
+                      "src/calc.c:3:40: runtime error: signed integer overflow"):
+            with self.subTest(first=first):
+                lines = (self._build_noise() + [first] + ["    detail %d" % i for i in range(30)]
+                         + ["make: *** [Makefile:3: check] Error 1"])
+                self.assertIn(first, run_tests.excerpt("\n".join(lines)))
+
+    def test_sanitizer_build_options_are_not_a_problem(self):
+        options = ["-- AddressSanitizer: ON", "UndefinedBehaviorSanitizer: enabled",
+                   "cc -g -fsanitize=address,undefined -c src/item.c -o src/item.o"]
+        lines = options + self._build_noise() + ["FAIL: test_item"]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("FAIL: test_item", got)
+        for line in options:
+            self.assertNotIn(line, got)
+
+    def test_keeps_first_valgrind_error_before_make_line(self):
+        for first in ("==201== Invalid read of size 4",
+                      "==201== Invalid free() / delete / delete[] / realloc()",
+                      "==201== Mismatched free() / delete / delete []",
+                      "==201== Conditional jump or move depends on uninitialised value(s)",
+                      "==201== Use of uninitialised value of size 8",
+                      "==201== Syscall param write(buf) points to uninitialised byte(s)",
+                      "==201== Source and destination overlap in memcpy(0x1, 0x2, 8)",
+                      "==201== Jump to the invalid address stated on the next line",
+                      "==201== Argument 'size' of function malloc has a fishy (possibly negative) value: -5",
+                      "==201== 1,016 (16 direct, 1,000 indirect) bytes in 1 blocks are definitely lost in loss record 2 of 2",
+                      "==201== Possible data race during write of size 4 at 0x10C014 by thread #3"):
+            with self.subTest(first=first):
+                lines = (self._build_noise() + ["==201== Memcheck, a memory error detector", first]
+                         + ["==201==    by 0x1091%02x: step (src/item.c:%d)" % (i, i) for i in range(30)]
+                         + ["make: *** [Makefile:3: check] Error 9"])
+                self.assertIn(first, run_tests.excerpt("\n".join(lines)))
+
+    def test_clean_valgrind_run_is_not_a_problem(self):
+        clean = ["==202== Memcheck, a memory error detector",
+                 "==202== LEAK SUMMARY:",
+                 "==202==    definitely lost: 0 bytes in 0 blocks",
+                 "==202== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)"]
+        got = run_tests.excerpt("\n".join(clean + self._build_noise() + ["FAIL: test_item"]))
+        self.assertIn("FAIL: test_item", got)
+        for line in clean:
+            self.assertNotIn(line, got)
 
 
 if __name__ == "__main__":
