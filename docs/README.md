@@ -19,7 +19,7 @@
 - [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨)
 - [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014, 큰 로그 비교는 ADR 0015)
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013·0021)
-- [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (확정, 3단계까지 구현)
+- [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (확정, 4단계까지 구현)
 - [SPEC-006 review-talk: 다른 모델과 묻고 답하는 리뷰가 오류를 더 잡는지 재기](specs/SPEC-006-review-talk.md) (구현됨, 결정은 ADR 0018)
 - [SPEC-007 design-talk: 설계에서 다른 모델과 대화하면 빠진 조건을 더 채우는지 재기](specs/SPEC-007-design-talk.md) (구현됨, 결정은 ADR 0019)
 - [SPEC-008 net-diff: 빈 network namespace에서 네트워크 설정의 전후를 비교하는 도구](specs/SPEC-008-net-diff.md) (보류, 1단계에서 재고 만들지 않기로 함, ADR 0020)
