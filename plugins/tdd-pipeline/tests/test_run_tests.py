@@ -257,6 +257,34 @@ class ExcerptTest(unittest.TestCase):
         for line in options:
             self.assertNotIn(line, got)
 
+    def test_keeps_first_valgrind_error_before_make_line(self):
+        for first in ("==201== Invalid read of size 4",
+                      "==201== Invalid free() / delete / delete[] / realloc()",
+                      "==201== Mismatched free() / delete / delete []",
+                      "==201== Conditional jump or move depends on uninitialised value(s)",
+                      "==201== Use of uninitialised value of size 8",
+                      "==201== Syscall param write(buf) points to uninitialised byte(s)",
+                      "==201== Source and destination overlap in memcpy(0x1, 0x2, 8)",
+                      "==201== Jump to the invalid address stated on the next line",
+                      "==201== Argument 'size' of function malloc has a fishy (possibly negative) value: -5",
+                      "==201== 1,016 (16 direct, 1,000 indirect) bytes in 1 blocks are definitely lost in loss record 2 of 2",
+                      "==201== Possible data race during write of size 4 at 0x10C014 by thread #3"):
+            with self.subTest(first=first):
+                lines = (self._build_noise() + ["==201== Memcheck, a memory error detector", first]
+                         + ["==201==    by 0x1091%02x: step (src/item.c:%d)" % (i, i) for i in range(30)]
+                         + ["make: *** [Makefile:3: check] Error 9"])
+                self.assertIn(first, run_tests.excerpt("\n".join(lines)))
+
+    def test_clean_valgrind_run_is_not_a_problem(self):
+        clean = ["==202== Memcheck, a memory error detector",
+                 "==202== LEAK SUMMARY:",
+                 "==202==    definitely lost: 0 bytes in 0 blocks",
+                 "==202== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)"]
+        got = run_tests.excerpt("\n".join(clean + self._build_noise() + ["FAIL: test_item"]))
+        self.assertIn("FAIL: test_item", got)
+        for line in clean:
+            self.assertNotIn(line, got)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

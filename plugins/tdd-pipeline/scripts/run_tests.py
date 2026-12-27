@@ -48,7 +48,11 @@ MISSING_FUNC = (
 OTHER_PROBLEM = re.compile(
     r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
     r"|\b(?:Segmentation fault|Aborted|Assertion .* failed|Bus error)\b"
-    r"|\b(?:ERROR|WARNING): \w+Sanitizer: |: runtime error: )"  # first line of a sanitizer report
+    r"|\b(?:ERROR|WARNING): \w+Sanitizer: |: runtime error: "  # first line of a sanitizer report
+    # first line of a valgrind error; its banner and summary are also printed when nothing is wrong
+    r"|==\d+== (?:Invalid (?:read|write|free)\b|Mismatched free\b|Conditional jump or move depends"
+    r"|Use of uninitialised value|Syscall param |Source and destination overlap|Jump to the invalid address"
+    r"|Argument '\w+' of function|.* (?:definitely|possibly) lost in loss record|Possible data race))"
 )
 FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
 
