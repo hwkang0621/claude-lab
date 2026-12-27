@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import make_run, read, run_script, tddlib, write  # noqa: E402
+import run_tests  # noqa: E402
 
 
 class RunTestsBase(unittest.TestCase):
@@ -163,6 +164,60 @@ class GreenTest(RunTestsBase):
         self.call("green")
         r = run_script("run_tests.py", ["summary"], root=self.root)
         self.assertIn("status=pass", r.stdout)
+
+
+class ExcerptTest(unittest.TestCase):
+    def _build_noise(self, count=80):
+        return (["cc -Wall -Werror -c lib/error.c -o lib/error.lo",
+                 "cc -Wall -Werror -c lib/strerror.c -o lib/strerror.lo"]
+                + ["cc -Wall -c lib/file%d.c -o lib/file%d.lo" % (i, i) for i in range(count)])
+
+    def test_prefers_compiler_error_over_werror_and_error_filename(self):
+        lines = self._build_noise() + [
+            "tests/test-hdr.c:12:5: error: unknown type name 'foo_t'",
+            "make[2]: *** [Makefile:40: tests/test-hdr.o] Error 1",
+        ]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("tests/test-hdr.c:12:5: error: unknown type name 'foo_t'", got)
+        self.assertIn("make[2]: *** [Makefile:40: tests/test-hdr.o] Error 1", got)
+        self.assertNotIn("cc -Wall -Werror -c lib/error.c -o lib/error.lo", got)
+        self.assertLessEqual(len(got), run_tests.EXCERPT_LINES)
+
+    def test_prefers_make_failure_over_werror_and_error_filename(self):
+        lines = self._build_noise() + [
+            "missing exported symbol nl_foo",
+            "make[2]: *** [Makefile:80: check-headers] Error 1",
+        ]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("missing exported symbol nl_foo", got)
+        self.assertIn("make[2]: *** [Makefile:80: check-headers] Error 1", got)
+
+    def test_tightened_first_problem_skips_werror_and_error_filename(self):
+        lines = self._build_noise() + ["ERROR: header check failed"]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("ERROR: header check failed", got)
+        self.assertNotIn("cc -Wall -Werror -c lib/error.c -o lib/error.lo", got)
+
+    def test_prefers_strong_fail_over_earlier_error_colon_line(self):
+        lines = (["checking error: benign log before build"]
+                 + ["cc -c lib/file%d.c" % i for i in range(60)]
+                 + ["FAIL: test_bond_parse"])
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("FAIL: test_bond_parse", got)
+        self.assertNotIn("checking error: benign log before build", got)
+
+    def test_falls_back_to_tail_when_only_werror_and_filenames_match(self):
+        lines = self._build_noise() + ["unexpected check exit"]
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertEqual(got[-1], "unexpected check exit")
+        self.assertEqual(len(got), run_tests.EXCERPT_LINES)
+
+    def test_keeps_first_strong_error_when_followed_by_make_line(self):
+        lines = (["src/a.c:10:5: error: bad token"]
+                 + ["more output %d" % i for i in range(60)]
+                 + ["make: *** [Makefile:10: all] Error 2"])
+        got = run_tests.excerpt("\n".join(lines))
+        self.assertIn("src/a.c:10:5: error: bad token", got)
 
 
 if __name__ == "__main__":
