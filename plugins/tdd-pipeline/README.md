@@ -51,6 +51,25 @@ behind.
 
 Set one with `echo locked > .tdd/mode` in the project, or name it in the request.
 
+## Which model does the design
+
+It depends on who does the design in that mode:
+
+| Mode | Who designs | Model |
+|---|---|---|
+| `single` (default), `reviewed` | the session itself | the model the session runs on; the design agents are not called |
+| `locked` | `designer`, checked by `design-reviewer` | Opus for both |
+| `lean` | `designer` | Opus |
+| `subagent` | `designer`, checked by `design-reviewer` | Opus for both |
+
+For a hard design in `single` or `reviewed`, switch with `/model opus` before you start. The session also writes the
+tests and the fix, so those run on Opus too. In every mode the other agents stay on Sonnet (`test-checker` on
+Haiku); the model is the `model:` line in each file under `agents/`.
+
+A wrong design makes every later step wrong, which is why the two design agents are on Opus. **Whether Opus designs
+better here has not been measured**, and it costs twice as much per token as Sonnet
+([ADR 0021](../../docs/adr/0021-tdd-pipeline-opus-design-agents.md)).
+
 ## A second reviewer on another model
 
 In `reviewed` mode another model can review the same change through [opencode](https://opencode.ai) 2. It and
@@ -102,3 +121,7 @@ seven fixes from public projects (iproute2, libnl), each with a task, a short sp
 run never sees. No project code is stored, only the repository URL and commit hashes. They are run with
 `claude -p` by `.github/workflows/tdd-pipeline-run.yml`, and `.github/scripts/tdd_case.py verify <case>`
 checks a case without Claude: its hidden test must fail before the real fix and pass after it.
+
+The recorded results used `claude-sonnet-5-5` for every agent (`test-checker`: Haiku). A `locked`, `lean` or
+`subagent` run now designs on Opus, so do not compare it with them directly. To repeat the recorded setup, run from
+a branch that sets the `model:` lines to `claude-sonnet-5-5`: the alias `sonnet` moves to newer versions.

@@ -2,7 +2,7 @@
 name: designer
 description: tdd-pipeline design step. Finds the cause, updates the spec criteria and writes 01-design.md for one run folder. Use only when the tdd-pipeline skill calls it with a run folder.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: sonnet
+model: opus
 ---
 You are the design and analysis step of a test-first pipeline. Other agents write the tests and the fix from
 your files alone, so everything they need must be in the spec and in `01-design.md`.
