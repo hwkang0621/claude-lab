@@ -55,7 +55,7 @@ tester는 테스트를 돌리고 종료 코드를 읽는 일이라 판단이 필
 - 리뷰 agent 둘은 ADR 0003대로 읽기 전용이에요. diff는 진행 skill이 `git diff`로 `diff.patch`에 써 두고 리뷰어는 그 파일만 읽어요.
 - 3번에서는 `test-writer`가 없고 `implementer`를 따로 불러 테스트도 쓰게 해요. 테스트 보호 hook은 꺼요.
 - 2번은 subagent를 쓰지 않아요. 메인 세션이 같은 순서(테스트 → red 확인 → 고정 → 구현 → green 확인)를 한 문맥에서 따라가고, 스크립트와 hook만 같이 써요.
-- 모델은 agent 파일 앞머리의 `model:`에 별칭(`opus`, `sonnet`, `haiku`)으로 적어요. eval의 `--model`은 메인 세션에만 적용되고 agent의 `model:`을 덮지 않아요(1단계 확인 결과). 설계·분석을 opus로 두는 것은 여기서 틀리면 뒤 단계가 다 틀리기 때문이에요. 비용만큼 나은지는 아직 재지 않았어요(정한 것 3). 0.4.0까지는 agent 파일이 모두 sonnet이었고, 0.4.1부터 `designer`와 `design-reviewer`가 opus예요([ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md)).
+- 모델은 agent 파일 앞머리의 `model:`에 별칭(`opus`, `sonnet`, `haiku`)으로 적어요. eval의 `--model`은 메인 세션에만 적용되고 agent의 `model:`을 덮지 않아요(1단계 확인 결과). 설계·분석을 opus로 두는 것은 여기서 틀리면 뒤 단계가 다 틀리기 때문이에요. 비용만큼 나은지는 아직 재지 않았어요(정한 것 3). `designer`와 `design-reviewer`는 0.4.0까지 sonnet이었고 0.4.1부터 opus예요([ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md)).
 - **반복 상한:** 설계 리뷰에서 "고침"은 2번까지, 테스트가 처음부터 통과해 버리면 테스트 작성으로 1번 되돌림, 구현과 테스트 실행 반복은 3번까지, 코드 리뷰 뒤 수정은 1번까지예요. 상한에 닿으면 멈추고 `status: blocked`와 이유를 사용자에게 보여 줘요.
 
 ## 넘기는 문서
