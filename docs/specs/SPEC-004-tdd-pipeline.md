@@ -1,7 +1,7 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.3.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md)와 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md). 5번 구성과 Opus 설계 agent는 재지 않음)
-- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6)
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.4.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
 
@@ -46,7 +46,7 @@ tester는 테스트를 돌리고 종료 코드를 읽는 일이라 판단이 필
 | agent | 구성 | 읽는 것 | 쓰는 것 | 도구 | 모델(제안) |
 |---|---|---|---|---|---|
 | `designer` (설계·분석) | 3, 4, 5 | `00-task.md`, spec, 코드 | spec 수정, `01-design.md` | Read Grep Glob Bash(빌드, 기존 테스트 실행) | opus |
-| `design-reviewer` | 3, 4 | `00-task.md`, `01-design.md`, 설계가 가리킨 코드 | `02-design-review.md` | Read Grep Glob | sonnet |
+| `design-reviewer` | 3, 4 | `00-task.md`, `01-design.md`, 설계가 가리킨 코드 | `02-design-review.md` | Read Grep Glob | opus(처음 제안은 sonnet, ADR 0021) |
 | `test-writer` | 4, 5 | `01-design.md`의 완료 기준, 기존 테스트 | 테스트 파일, `03-tests.md` | Read Grep Glob Edit Write Bash | sonnet |
 | `implementer` | 3, 4, 5 | `01-design.md`, `03-tests.md`, `05-test-result.md`(실패 때) | 소스, `04-impl.md` | Read Grep Glob Edit Write Bash | sonnet |
 | `test-checker` | 3만 | `04-impl.md`, 테스트 출력 | `05-test-check.md` | Read Bash | haiku |
@@ -55,7 +55,7 @@ tester는 테스트를 돌리고 종료 코드를 읽는 일이라 판단이 필
 - 리뷰 agent 둘은 ADR 0003대로 읽기 전용이에요. diff는 진행 skill이 `git diff`로 `diff.patch`에 써 두고 리뷰어는 그 파일만 읽어요.
 - 3번에서는 `test-writer`가 없고 `implementer`를 따로 불러 테스트도 쓰게 해요. 테스트 보호 hook은 꺼요.
 - 2번은 subagent를 쓰지 않아요. 메인 세션이 같은 순서(테스트 → red 확인 → 고정 → 구현 → green 확인)를 한 문맥에서 따라가고, 스크립트와 hook만 같이 써요.
-- 모델은 agent 파일 앞머리의 `model:`에 별칭(`opus`, `sonnet`, `haiku`)으로 적어요. eval의 `--model`은 메인 세션에만 적용되고 agent의 `model:`을 덮지 않아요(1단계 확인 결과). 설계·분석을 opus로 두는 것은 여기서 틀리면 뒤 단계가 다 틀리기 때문이에요. 비용만큼 나은지는 측정에서 봐요(정한 것 3).
+- 모델은 agent 파일 앞머리의 `model:`에 별칭(`opus`, `sonnet`, `haiku`)으로 적어요. eval의 `--model`은 메인 세션에만 적용되고 agent의 `model:`을 덮지 않아요(1단계 확인 결과). 설계·분석을 opus로 두는 것은 여기서 틀리면 뒤 단계가 다 틀리기 때문이에요. 비용만큼 나은지는 아직 재지 않았어요(정한 것 3). `designer`와 `design-reviewer`는 0.4.0까지 sonnet이었고 0.4.1부터 opus예요([ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md)).
 - **반복 상한:** 설계 리뷰에서 "고침"은 2번까지, 테스트가 처음부터 통과해 버리면 테스트 작성으로 1번 되돌림, 구현과 테스트 실행 반복은 3번까지, 코드 리뷰 뒤 수정은 1번까지예요. 상한에 닿으면 멈추고 `status: blocked`와 이유를 사용자에게 보여 줘요.
 
 ## 넘기는 문서
@@ -252,7 +252,7 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 - **러너의 Bash 문제:** ubuntu-26.04 러너에서는 bwrap 안에서 중첩 user namespace가 막혀 eval의 모든 Bash가 `nested userns is capability-restricted`로 실패했어요. Bash를 쓰는 다른 plugin의 eval에도 해당해서, `evals.yml`이 bwrap용 AppArmor 프로필을 내리고 중첩 namespace가 되는지 로그에 남겨요.
 - **비용 상한:** CLI 도움말에 따르면 `--max-cost-usd`는 실행 하나가 아니라 eval 한 번 전체의 상한이에요. 정한 것 4의 파이프라인 상한 6달러는 3단계 workflow에서 적용해요.
 - **Claude 없는 확인:** 스크립트 단위 테스트에 더해, 작은 C 프로젝트(`tests/fixtures/mtu_project.sh`)에서 agent 역할을 손으로 흉내 내 빌드까지 하며 spec 변경부터 결과 줄까지 도는 테스트(`tests/test_end_to_end.py`)를 CI에서 돌려요.
-- **모델:** 정한 것 3대로 agent 파일은 모두 `model: sonnet`이고, 3번 구성용 `test-checker`만 `haiku`예요.
+- **모델:** 정한 것 3대로 agent 파일은 모두 `model: sonnet`이고, 3번 구성용 `test-checker`만 `haiku`예요. 0.4.1부터 `designer`와 `design-reviewer`는 `opus`예요(ADR 0021).
 - **Windows:** hook은 bash로 `py.sh`를 부르므로 Git Bash가 있어야 해요. 아직 Windows에서 돌려 보지 않았어요.
 
 ## 3단계 실행 환경에서 정한 것(2026-12-21)
@@ -509,7 +509,7 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 ## 정한 것
 1. **비교 구성:** 1번(agent 하나)부터 5번(리뷰어 뺀 파이프라인)까지 다섯 구성을 재요. 1차는 1, 3, 4번을 케이스 2개로 돌리고, 결과를 본 뒤 2번과 5번을 더해요(2026-12-21 사용자가 spec 반영을 요청).
 2. **spec 관리:** 작업이 끝나도 남는 spec 파일과 완료 기준 ID, 테스트의 ID 표시, `spec_trace.py`, spec 대비 코드 리뷰, spec 변경 케이스를 넣어요(같은 날 같은 요청).
-3. **설계·분석 모델:** 1차는 모든 agent를 sonnet으로 돌려 기준을 잡고, designer만 opus로 바꾼 실행을 한 번 더해요. 위 표의 opus는 그 두 번째 실행의 값이에요(2026-12-21 사용자가 추천대로 결정, 3~8번 모두 같음).
+3. **설계·분석 모델:** 1차는 모든 agent를 sonnet으로 돌려 기준을 잡고, designer만 opus로 바꾼 실행을 한 번 더해요. 위 표의 opus는 그 두 번째 실행의 값이에요(2026-12-21 사용자가 추천대로 결정, 3~8번 모두 같음). opus 실행은 하지 않았고, 2026-12-27 사용자가 재지 않은 채로 `designer`와 `design-reviewer`를 opus로 두기로 했어요(ADR 0021).
 4. **사용량:** 1차 12번에 약 10~20달러어치까지 써요. 파이프라인 실행(2~5번 구성)에 한해 실행당 상한을 3달러에서 6달러로 올리고, 1번 구성은 ADR 0004대로 3달러예요. 2차는 1차 결과를 보고 다시 물어요.
 5. **측정 위치:** plugin과 케이스를 claude-lab에 둬요. plugin 모양이라 ADR 0005의 claude-lab 쪽 기준에 맞아요. 오픈소스 코드는 넣지 않아요.
 6. **ADR 0003 예외:** agent, hook, 스크립트를 `tdd-pipeline` 한 plugin에 두고, 리뷰 agent는 읽기 전용으로 둬요. 구현 PR에서 새 ADR로 남겨요.
@@ -519,4 +519,5 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 ## 결정 필요
 - 4단계 1·2차 결과로 정한 것은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md)에 있어요(2026-12-22 사용자가 "제안대로").
 - 3차 결과로 정한 것은 [ADR 0013](../adr/0013-tdd-pipeline-final-review.md)에 있어요(2026-12-22 사용자가 "선택지로 두기").
-- 5번 구성과 Opus 설계 agent는 어려운 케이스가 생기면 그때 재요.
+- 5번 구성과 Opus 설계 agent는 어려운 케이스가 생기면 그때 재요. 설계 agent 둘은 0.4.1부터 opus예요([ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md)).
+- 위 결과 표의 3번과 4번은 모두 sonnet으로 설계한 값이에요. 지금 `locked`, `lean`, `subagent`를 돌리면 설계가 opus라 그대로 견줄 수 없어요. 같은 조건으로 다시 재려면 agent 파일의 `model:`을 `claude-sonnet-5-5`로 바꾼 브랜치에서 돌려요. 별칭 `sonnet`은 새 버전이 나오면 그쪽을 가리켜서 쓰지 않아요.
