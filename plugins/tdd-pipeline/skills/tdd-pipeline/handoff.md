@@ -20,7 +20,7 @@ hand-off documents refer to them by ID.
 
 Other files in the run folder: `phase` (current step), `counters.json` (rounds, blocked and restored test
 edits), `spec-base/` (the spec as it was at the start), `spec-agreed/` (with `confirm_spec`: the spec as the user
-last agreed to it), `tests.sha256` and `snapshot/` (the locked tests), `rejected/` (test files added during the fix),
+last agreed to it), `tests.sha256`, `tests.stat` and `snapshot/` (the locked tests), `rejected/` (test files added during the fix),
 `diff.patch` (what the reviewer read), `diff-after-review.patch` (if the diff is written again after the review),
 `second-review.json` (state of the background review), `logs/` (full output).
 

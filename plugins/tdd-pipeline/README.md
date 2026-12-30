@@ -150,7 +150,10 @@ files git ignores are left out. Otherwise the text files a build writes there, s
 tests and the next build fails the round.
 
 If a test was changed during the fix anyway, it is put back and every locked file gets a new modification time. The
-next build then compiles all tests again, once, so that nothing built from the changed test is left.
+next build then compiles all tests again, once, so that nothing built from the changed test is left. A test that was
+changed, built and already put back by hand, for example with `mv`, is noticed by its change time and gets the same
+rebuild; the round itself then does not count as failed. On Windows every round rebuilds the tests, since that time is
+not available there.
 
 ## New functions and C++ methods
 
