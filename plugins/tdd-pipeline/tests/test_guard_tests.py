@@ -133,6 +133,46 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.guard(bash_call(cmd, IMPL)).returncode, 0)
 
+    def test_every_line_of_a_command_is_read(self):
+        make_run(self.root, phase="implement")
+        blocked = (
+            "make\nrm tests/test_a.c",
+            "make\n\n  sed -i s/1/2/ tests/test_a.c\nmake test",
+            "make\r\nrm tests/test_a.c",
+            "cd tests\nrm test_a.c",
+            "make \\\n  test\nrm tests/test_a.c",
+            "rm \\\n  tests/test_a.c",
+            "echo 'one\ntwo'\nrm tests/test_a.c",
+            "make # don't stop\nrm tests/test_a.c",
+            "echo a#b $# 'c' # d\nrm tests/test_a.c",
+            "cat > src/a.c <<EOF\nint a;\nEOF\nrm tests/test_a.c",
+            "cat > src/a.c <<'EOF'\nchar *s = \"it's\";\nEOF\nrm tests/test_a.c",
+            "cat <<A <<-\"B C\" > src/a.c\nx\nA\ny\n\tB C\nrm tests/test_a.c",
+            "cat > tests/test_a.c <<EOF\nint a;\nEOF",
+            "x=$((1<<2))\nrm tests/test_a.c",
+            "cat <<<EOF\nrm tests/test_a.c\nEOF",
+            "git commit -m \"$(cat <<'EOF'\nfix the 5\" case\nEOF\n)\"\nrm tests/test_a.c",
+            "bash -e <<'EOF'\nrm tests/test_a.c\nEOF",
+            "if make; then\n  rm tests/test_a.c\nfi",
+            "printf $'it\\'s'\nrm tests/test_a.c",
+        )
+        allowed = (
+            "make\ncat tests/test_a.c",
+            "echo 'x\nrm tests/test_a.c\n'",
+            "echo \"x\nrm tests/test_a.c\"",
+            "echo \\\nrm tests/test_a.c",
+            "make\n# rm tests/test_a.c\nmake test",
+            "make # rm tests/test_a.c > tests/test_a.c",
+            "cat > src/a.c <<EOF\nrm tests/test_a.c\necho x > tests/test_a.c\nEOF\nmake",
+            "cat > src/a.c <<-'EOF'\n\trm tests/test_a.c\n\tEOF\nmake",
+            "git commit -m \"$(cat <<'EOF'\nfix the 5\" case\nrm tests/test_a.c\nEOF\n)\"\nmake",
+            "run.sh <<EOF\nrm tests/test_a.c\nEOF",
+        )
+        for rc, cmds in ((2, blocked), (0, allowed)):
+            for cmd in cmds:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self.guard(bash_call(cmd, IMPL)).returncode, rc)
+
     def test_perl_writes_only_with_the_i_switch(self):
         make_run(self.root, phase="implement")
         for args in ("-i -pe s/1/2/", "-pi -e s/1/2/", "-i.bak -pe s/1/2/", "-0777pi -e s/1/2/", "-Mstrict -pi -e s/1/2/",

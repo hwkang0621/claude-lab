@@ -38,6 +38,12 @@ SPEC_WAITS = ("The user has not confirmed the spec change yet, so {path} cannot 
               "with spec_confirm.py show.")
 ANSWER_ONLY = "Only the user's answer to the spec question changes what counts as confirmed. Ask with AskUserQuestion."
 
+# The start of a here-document: the dash of <<- and the word that ends it.
+HEREDOC = re.compile(r"<<(-?)[ \t]*((?:'[^'\n]*'|\"[^\"\n]*\"|\\.|[^\s;&|()<>'\"\\])+)")
+QUOTED = re.compile(r"'[^']*'?")
+ANSI_QUOTED = re.compile(r"'(?:\\.|[^'\\])*'?", re.S)  # $'it\'s'
+SHELL_READS = re.compile(r"(?:^|[\s;&|(/])(?:ba|da|k|z)?sh(?:\s+-\S*)*\s*$")
+
 
 def check(rel, role, phase, run, spec_dir, via_bash):
     """Return (counter name, refusal message), or None to allow."""
@@ -77,7 +83,64 @@ def check_confirm(rel, root, run):
     return None
 
 
+def one_line(command):
+    """COMMAND with ` ; ` for each line break that ends a command, and without comments and here-document texts.
+
+    A line break inside quotes is text, and one behind a backslash joins two lines. `"$(...)"` holds commands with
+    quotes of their own. The text of a here-document stays when a shell reads it, and when its end is missing, since
+    `1<<2` is none."""
+    out, inside, texts = [], [], []  # inside: the open `"` and `(`; texts: here-documents that begin on the next line
+    i = line = 0  # line: where the current one begins in out
+    while i < len(command):
+        c = command[i]
+        quoted = inside[-1:] == ['"']
+        if c == "\\":
+            if command[i + 1:i + 2] != "\n":
+                out.append(command[i:i + 2])
+            i += 2
+            continue
+        if c == '"' and quoted or c == ")" and inside[-1:] == ["("]:
+            inside.pop()
+        elif c == '"' or c == "(" and (not quoted or command[i - 1:i] == "$"):
+            inside.append(c)
+        elif quoted:
+            pass
+        elif c == "'":
+            m = (ANSI_QUOTED if command[i - 1:i] == "$" else QUOTED).match(command, i)
+            out.append(m.group())
+            i = m.end()
+            continue
+        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            end = command.find("\n", i)
+            i = len(command) if end < 0 else end
+            continue
+        elif command.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            continue
+        elif command.startswith("<<", i):
+            m = HEREDOC.match(command, i)
+            if m and not SHELL_READS.search("".join(out[line:])):
+                texts.append((m.group(1), re.sub(r"[\"'\\]", "", m.group(2))))
+            out.append(m.group() if m else "<<")
+            i += len(out[-1])
+            continue
+        elif c == "\n":
+            i += 1
+            for dash, end in texts:
+                m = re.compile(r"^%s%s\r?$" % (r"\t*" if dash else "", re.escape(end)), re.M).search(command, i)
+                i = min(m.end() + 1, len(command)) if m else i
+            texts = []
+            out.append(" ; ")
+            line = len(out)
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def split_commands(command):
+    command = one_line(command)
     lex = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
     lex.whitespace_split = True
     lex.commenters = ""
