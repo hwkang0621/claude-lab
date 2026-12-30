@@ -40,6 +40,10 @@ class ReviewText(unittest.TestCase):
         text = post_review.review_text([result("테스트를 돌렸어요.\n\n" + REVIEW)])
         self.assertEqual(text, REVIEW)
 
+    def test_words_after_the_heading_are_kept(self):
+        text = REVIEW.replace("리뷰\n", "리뷰 (PR #7)\n", 1)
+        self.assertEqual(post_review.review_text([result(text)]), text)
+
     def test_no_heading_is_no_review(self):
         self.assertIsNone(post_review.review_text([result("I could not post the comment.")]))
 

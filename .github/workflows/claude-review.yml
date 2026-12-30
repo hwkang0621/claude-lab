@@ -81,7 +81,7 @@ jobs:
             scope="측정"
             git checkout -q --detach "${range##*...}"
             # Leave only the history the review would have had: later commits hold the fixes.
-            git for-each-ref --format='%(refname)' | xargs -n 1 git update-ref --no-deref -d
+            git for-each-ref --format='%(refname)' | xargs -r -n 1 git update-ref --no-deref -d
             rm -rf .git/logs .git/FETCH_HEAD .git/ORIG_HEAD
           elif [ "$ACTION" = "synchronize" ] && [ -n "$BEFORE_SHA" ] &&
              git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null &&

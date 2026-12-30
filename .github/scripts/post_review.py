@@ -40,7 +40,7 @@ def result_of(messages):
 
 def review_text(messages):
     """The last message from the heading on, or None when it holds no review."""
-    m = re.search(r"^%s\s*\n(?=[\s\S]*\S)[\s\S]*" % re.escape(HEADING), result_of(messages).get("result") or "", re.M)
+    m = re.search(r"^%s\b.*\n(?=[\s\S]*\S)[\s\S]*" % re.escape(HEADING), result_of(messages).get("result") or "", re.M)
     return m.group(0).strip() if m else None
 
 
