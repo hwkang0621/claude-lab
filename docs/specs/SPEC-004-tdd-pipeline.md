@@ -1,7 +1,7 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
-- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계, 실제 프로젝트에 써 보고 고친 것)
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.2, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계, 실제 프로젝트에 써 보고 고친 것), 2026-12-31(다시 잰 PR 리뷰가 찾은 버그 8개)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
 
@@ -109,7 +109,7 @@ test_command: make check
 ### 테스트 파일 보호
 1. **해시 기록:** `test-writer`가 끝나면 `scripts/snapshot_tests.py`가 `03-tests.md`의 `test_files`와 기존 테스트 파일(기본 패턴 `tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`, `.tdd/test-patterns`로 바꿈)의 해시를 `.tdd/<run-id>/tests.sha256`에 적어요.
 2. **PreToolUse hook:** 구현 단계에서 Edit, Write, MultiEdit가 테스트 파일을 건드리면 막고(exit 2) "테스트는 고칠 수 없어요. 설계가 틀렸다고 보면 `04-impl.md`에 이유를 적고 멈추세요"를 agent에 돌려줘요. hook 입력의 `agent_type`이 `tdd-pipeline:implementer`면 구현 단계예요. subagent가 없는 2번 구성은 진행 skill이 쓰는 `phase` 파일로 알아요(1단계 확인 결과).
-3. **마지막 확인:** Bash(`sed -i`, 리다이렉트)로 쓰는 것은 hook으로 다 막지 못해요. 그래서 구현 단계가 끝날 때마다 해시를 다시 비교하고, 바뀐 테스트 파일이 있으면 되돌리고 다시 빌드되게 한 뒤 그 라운드를 실패로 쳐요. 결정적인 마지막 방어선이에요.
+3. **마지막 확인:** Bash(`sed -i`, 리다이렉트)로 쓰는 것은 hook으로 다 막지 못해요. 그래서 구현 단계가 끝날 때마다 해시를 다시 비교하고, 바뀐 테스트 파일이 있으면 되돌리고 다시 빌드되게 한 뒤 그 라운드를 실패로 쳐요. 바꿨다가 이미 되돌려 놓은 흔적이 있으면 다시 빌드되게만 해요. 결정적인 마지막 방어선이에요.
 
 plugin에 넣은 agent의 앞머리 hooks는 돌지 않아요(1단계 확인 결과). 그래서 hook은 plugin의 `hooks/hooks.json`에 두고 `agent_type`이나 `phase` 파일로 단계를 구분해요.
 
@@ -550,6 +550,28 @@ C++ 프로젝트에 적용하면서 나온 네 가지예요. 고치는 것과 `.
   - 있던 메서드의 인자를 바꾼 호출과, C++ 메서드가 없다는 clang의 메시지는 계속 `build-error`예요.
 
 **확인:** 네 가지 모두 고치기 전 코드에서 실패하는 단위 테스트가 있어요. 첫 번째는 make로 빌드하며 약해진 테스트, 지운 테스트, 약해진 헤더, 더한 헤더를 두 라운드씩 돌리고, 네 번째는 실제 g++의 메시지로도 봐요.
+
+## 리뷰가 찾은 버그 8개를 고친 것(2026-12-31, tdd-pipeline 0.6.2)
+[SPEC-002](SPEC-002-claude-pr-review.md) 4단계에서 지난 PR을 다시 리뷰하다가 나온 버그예요. 고치기는 사용자 결정이고, 고친 방법은 Claude 제안, PR 병합으로 채택이에요.
+
+**테스트 잠금**
+- **검사 전에 되돌린 테스트의 헛통과:** 테스트를 약하게 바꿔 빌드한 뒤 `mv`로 되돌리면 내용과 수정 시각이 모두 옛것이라 `verify`가 모르고 지나갔고, make는 약한 테스트의 object를 그대로 써서 통과했어요. 헤더를 약하게 바꿨다가 다시 써넣어도, Makefile이 헤더 의존성을 모르면 같았어요. 이제 잠글 때 파일마다 변경 시각(ctime)과 inode를 `tests.stat`에 적어 두고, 하나라도 달라졌으면 잠근 테스트 전부의 수정 시각을 새로 매겨요. 내용이 그대로라 그 라운드를 실패로 치지는 않아요.
+  - 라운드마다 무조건 새로 매기면 더 간단하지만, 테스트가 많은 프로젝트는 매번 테스트를 다 다시 빌드해서 300초 제한에 걸릴 수 있어요. 그래서 손댄 흔적이 있을 때만 해요.
+  - Windows에서는 ctime이 만든 시각이라 흔적이 남지 않아요. 그래서 라운드마다 새로 매겨요.
+  - **못 잡는 것:** 테스트 폴더를 통째로 옮겼다 되돌리거나, 진짜 헤더를 가리는 헤더를 더해 빌드하고 검사 전에 지우면 잠근 파일에는 흔적이 없어요.
+- **붙여 쓴 연산자:** `make;>tests/a.c`나 `make&&>tests/a.c`를 hook이 쓰기로 보지 못했어요. shlex가 붙은 기호를 한 덩어리로 주기 때문이에요. 이제 셸처럼 연산자 하나씩 나눠요. `(make);rm tests/a.c`처럼 `)` 뒤에 붙은 것도 같이 잡혀요.
+- **`perl`의 옵션:** `-Mstrict`처럼 `i`가 든 옵션을 `-i`로 읽어서, 테스트를 읽기만 하는 명령을 막았어요. 이제 옵션 글자를 perl처럼 차례로 읽고, 값을 받는 글자(`-M`, `-I`, `-e` 등)에서 멈춰요.
+
+**red 확인과 실패 발췌**
+- **새 함수의 이름이 든 문법 오류:** 새 메서드가 없다는 오류와 함께 `expected ';' before 'stop'`이 나오면 이름이 같다고 red로 읽었어요. 이제 `expected ...` 오류는 이름으로 설명하지 않아요. 템플릿 인자를 적은 호출에 딸린 오류는 전처럼 위치로 판정해요.
+- **`3 tests FAILED`:** 실패를 알리는 줄이 이것뿐이면 발췌가 로그의 끝 40줄로 바뀌었어요. 이제 `FAILED`, `failed`, `failure`도 찾아요. `0 failed`처럼 실패가 없다는 말, `--output-on-failure` 같은 옵션, `failed.c` 같은 파일 이름은 세지 않아요. 컴파일 오류나 `FAIL: 이름`처럼 더 분명한 줄이 있으면 전처럼 그 줄이 먼저예요.
+
+**시작할 때**
+- **UTF-8이 아닌 `.tdd/test-patterns`:** traceback으로 끝났어요. 이제 파일 이름과 고칠 방법을 적은 오류로 멈춰요. `.tdd/mode`, `.tdd/confirm-spec`, `.tdd/second-reviewer`도 같은 방법으로 읽어요. Windows PowerShell 5.1의 `>`는 UTF-16으로 써서 넷 다 걸릴 수 있어요.
+- **`--spec-dir .`:** spec을 `.tdd/` 안에 복사하는데 그 `.tdd/`가 spec 폴더 안이라 끝없이 복사했어요. 이제 `.tdd/`가 들어 있는 폴더는 시작할 때 거절해요. `.tdd/`만 빼고 복사하면 끝나기는 하지만, 프로젝트 전체가 spec이 되어 설계 agent가 소스까지 쓸 수 있고 소스 변경이 spec 변경으로 읽혀요.
+- **`--spec-dir ./specs`:** hook이 `specs/x.md`를 `./specs/`와 비교해서 설계 agent가 spec을 쓰지 못했어요. 이제 시작할 때 프로젝트 폴더에서 본 경로(`specs`)로 바꿔 적어요. 프로젝트 안을 가리키는 절대 경로도 같아요.
+
+**확인:** 8개 모두 고치기 전 코드에서 실패하는 단위 테스트가 있어요. 첫 번째는 make로 빌드하며 `mv`로 되돌린 테스트와 다시 써넣은 헤더를 두 라운드씩 돌려요. 진짜 모델과 Windows에서는 돌려 보지 않았어요.
 
 ## 2차 전에 고친 것(2026-12-22, tdd-pipeline 0.1.2)
 4단계 1차(PR #37)에서 숨은 테스트는 통과했는데 4번 구성이 blocked로 끝난 두 번과, 3번 구성의 red가 남지 않던 것을 고쳤어요(2026-12-22 사용자가 "먼저 고치기").
