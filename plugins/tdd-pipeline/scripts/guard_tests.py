@@ -16,6 +16,7 @@ A refused call exits 2 with the reason on stderr, which Claude Code shows to the
 checked this way; snapshot_tests.py verify is the last line of defence after every round.
 """
 import os
+import re
 import shlex
 import sys
 
@@ -28,6 +29,8 @@ OWN_DOC = {"designer": "01-design.md", "test-writer": "03-tests.md", "implemente
 LOCK_PHASES = ("implement", "green", "fix")
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")", "\n"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
+# One shell operator, the longest first. (( and )) stay whole: they are arithmetic, not commands.
+OPERATOR = re.compile(r"&>>|<<<|&&|\|\||;;|\|&|&>|>>|>\||>&|<&|<>|<<|\(\(|\)\)|[;&|()<>]")
 
 TEST_LOCKED = ("Test files are locked in this step: {path} was written by the test step and checked red. "
                "Change the source, not the tests. If you think a test is wrong, explain why in 04-impl.md and stop.")
@@ -82,6 +85,8 @@ def split_commands(command):
         tokens = list(lex)
     except ValueError:
         tokens = command.split()
+    # shlex gives operators written without a space between them as one token, such as `;>` or `)&&`.
+    tokens = [t for tok in tokens for t in (OPERATOR.findall(tok) if tok and not tok.strip(";&|()<>") else [tok])]
     cmds, cur = [], []
     for tok in tokens:
         if tok in SEPARATORS:

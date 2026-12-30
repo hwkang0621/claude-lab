@@ -120,6 +120,19 @@ class GuardTest(unittest.TestCase):
                     "cd src && echo x > ../tests/test_a.c"):
             self.assertEqual(self.guard(bash_call(cmd, IMPL)).returncode, 2, cmd)
 
+    def test_operators_written_without_spaces(self):
+        make_run(self.root, phase="implement")
+        for cmd in ("make;>tests/test_a.c", "make&&>tests/test_a.c", "make||>tests/test_a.c", "make;>>tests/test_a.c",
+                    "make;&>tests/test_a.c", "(make)>tests/test_a.c", "(make);rm tests/test_a.c",
+                    "(cd src)&&sed -i s/1/2/ tests/test_a.c", "make;(rm tests/test_a.c)",
+                    "make > >(tee tests/test_a.c)"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.guard(bash_call(cmd, IMPL)).returncode, 2)
+        for cmd in ("make;>build.log", "(make)>/tmp/log;cat tests/test_a.c", "make&&cat<tests/test_a.c",
+                    "diff <(cat tests/test_a.c) src/a.c", "echo $((1>0));cat tests/test_a.c"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.guard(bash_call(cmd, IMPL)).returncode, 0)
+
     def test_bash_reads_and_builds_are_allowed(self):
         make_run(self.root, phase="implement")
         for cmd in ("cat tests/test_a.c", "make test", "gcc -o build/t tests/test_a.c src/a.c",
