@@ -30,6 +30,8 @@ last agreed to it), `tests.sha256` and `snapshot/` (the locked tests), `rejected
 because one of them is missing counts as red. Write `stop` or `Timer::stop`; only the last name is compared.
 Everything else that does not build is `build-error`. That includes a call with new arguments to a method that already
 exists, and a missing C++ method when clang builds the tests: only g++ messages are read for methods.
+A call with template arguments (`t.stop<int>(1)`) counts as red too. Store its result in a variable first when a
+CHECK-like macro goes around it: inside some macros g++ reports more errors and the result is `build-error`.
 
 ## Spec files
 

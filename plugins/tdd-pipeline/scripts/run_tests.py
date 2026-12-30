@@ -22,6 +22,7 @@ import signal
 import subprocess
 import sys
 import time
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import snapshot_tests  # noqa: E402
@@ -40,9 +41,10 @@ FAIL_PATTERNS = (
     re.compile(r"^\s*(\S+:\d+):.*Assertion .* failed"),            # assert()
 )
 COMPILER_ERROR = re.compile(r"(:\d+(:\d+)?: (fatal )?error:|^\S+: error:|\berror: ld returned|undefined reference to)")
+# The part before the name: a return type, namespaces and classes. Read without template arguments, which can hold
+# any type: `char* net::Box<void (int)>::put<char*>(int)' is `char* net::Box::put(int)' here.
+UNDEFINED = re.compile(r"undefined reference to [`'\u2018\"](?:[\w~*&, ]+::)*(\w+)")
 MISSING_FUNC = (
-    # The part before the name: a return type, namespaces and classes, e.g. `void net::Box<int>::put(int)'.
-    re.compile(r"undefined reference to [`'\u2018\"](?:[\w~<>, ]+::)*(\w+)"),
     re.compile(r"implicit declaration of function [`'\u2018\"](\w+)"),
     re.compile(r"call to undeclared function [`'\u2018\"](\w+)"),
     re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] (?:was not declared|undeclared)"),
@@ -50,6 +52,17 @@ MISSING_FUNC = (
     re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] is not a member of"),
 )
 QUOTED = re.compile(r"[`'\u2018\"]([^`'\u2018\u2019\"]*)['\u2019\"]")
+ERROR_AT = re.compile(r"^(.+?):(\d+):(\d+): error: (.*)")
+SOURCE_AT = re.compile(r"^\s*(\d+) \| (.*)")  # g++ 9 and later print the source line below an error
+MACRO_AT = re.compile(r"^(.+?):(\d+):(\d+): note: in expansion of macro ")
+FOLLOW_UP = re.compile(r"expected |qualified-id in declaration before ")
+MACRO_FOLLOW_UP = "expected primary-expression before '(' token"
+NOT_CODE = re.compile(
+    r"(?P<number>(?<!\w)\d(?:'?\w)*)"  # 1'000 is no character literal
+    r"|(?P<comment>/\*.*?\*/|//.*)"
+    r"|R\"(?P<end>[^()\\ ]*)\(.*?\)(?P=end)\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+# An operator without its operand, in front of a closing bracket or behind an opening one. int*, int& and int&& are types.
+DANGLING = re.compile(r"(?:[+/%|^=!~?:]|-(?!>)|(?<!\w)\d[\w']*\s*[*&]+)\s*(?=[,>)\]]|$)|(?:^|[(,\[])\s*[/%|^=?]")
 MESSAGE_START = re.compile(r"\berror: |(?=\bundefined reference to )")
 OTHER_PROBLEM = re.compile(
     r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
@@ -147,9 +160,18 @@ def failed_names(out):
     return names
 
 
+def without_template_args(text):
+    """TEXT without <...>, nested ones included, and without the [abi:...] tag that g++ puts after some names."""
+    while True:
+        stripped = re.sub(r"<[^<>]*>|\[abi:\w+\]", "", text)
+        if stripped == text:
+            return text
+        text = stripped
+
+
 def bare_name(function):
-    """'int net::Timer::stop(int)' -> 'stop': compilers name a missing method without its class."""
-    words = re.findall(r"\w+", function.split("(")[0])
+    """'int net::Box<int>::put<int>(int)' -> 'put': compilers name a missing method without class or template args."""
+    words = re.findall(r"\w+", without_template_args(function).split("(")[0])
     return words[-1] if words else function
 
 
@@ -161,17 +183,132 @@ def names_any(line, functions):
     return any(set(re.findall(r"\w+", quoted)) & functions for quoted in QUOTED.findall(message))
 
 
+def screen_width(char):
+    return 2 if unicodedata.east_asian_width(char) in "WF" else 1
+
+
+def byte_width(char):
+    return len(char.encode("utf-8", "replace"))
+
+
+def text_index(source, column, width):
+    """The index in SOURCE of a 1-based g++ COLUMN, or None. WIDTH measures one character."""
+    left = column - 1
+    for i, char in enumerate(source):
+        if left <= 0:
+            return i if left == 0 else None
+        left -= width(char)
+    return len(source) if left == 0 else None
+
+
+def code_only(source):
+    """SOURCE with every literal as zeros and every comment as spaces: same length, no brackets that close nothing."""
+    def blank(m):
+        return m.group() if m.group("number") else (" " if m.group("comment") else "0") * len(m.group())
+    return NOT_CODE.sub(blank, source)
+
+
+def list_end(source, start):
+    """The index of the bracket that closes the <...> or (...) at START, or None: not closed, or an empty argument.
+
+    < and > are brackets only in a <...>, and there not inside parentheses: <(a > b)> ends at the second >."""
+    stack, arg = [source[start]], start + 1
+    for i in range(start + 1, len(source)):
+        c = source[i]
+        if c in "([{" or (c == "<" and stack[-1] == "<"):
+            stack.append(c)
+        elif c in ")]}" or (c == ">" and stack[-1] == "<"):
+            if stack.pop() + c not in ("()", "[]", "{}", "<>"):
+                return None
+        if not stack or (c == "," and len(stack) == 1):
+            only = not stack and arg == start + 1  # <> and () have no arguments
+            if not only and not source[arg:i].strip():
+                return None
+            arg = i + 1
+        if not stack:
+            return i
+    return None
+
+
+def template_call(source, start):
+    """(index of '<', index of '>', index of '(') of the call `name<...>(` whose name is at START, or None.
+
+    Also None when the template arguments have a syntax error of their own, as in `stop<1 +>(1)`."""
+    m = re.compile(r"\w+\s*<").match(source, start)
+    close = list_end(source, m.end() - 1) if m else None
+    if close is None or ";" in source[m.end():close] or DANGLING.search(source[m.end():close]):
+        return None
+    paren = re.compile(r"\s*\(").match(source, close + 1)
+    return (m.end() - 1, close, paren.end() - 1) if paren else None
+
+
+def missing_calls(lines, functions):
+    """{(path, line): [(source, code, start, (<, >, paren), width)]} for each error in LINES about a template call to
+    one of FUNCTIONS. START is the index of the name in the source line that g++ prints below the error; CODE is that
+    line without literals and comments."""
+    calls = {}
+    for line, below in zip(lines, lines[1:]):
+        at, shown = ERROR_AT.match(line), SOURCE_AT.match(below)
+        if not at or not shown or shown.group(1) != at.group(2) or not names_any(line, functions):
+            continue
+        source = shown.group(2)
+        code = code_only(source)
+        # Columns are screen columns since g++ 11 and bytes before. The wrong width does not end up on the name.
+        for width in (byte_width,) if source.isascii() else (screen_width, byte_width):
+            start = text_index(source, int(at.group(3)), width)
+            name = re.compile(r"\w+").match(code, start) if start is not None else None
+            call = template_call(code, start) if name and name.group() in functions else None
+            if call:
+                calls.setdefault(at.group(1, 2), []).append((source, code, start, call, width))
+    return calls
+
+
+def follow_up_errors(lines, functions):
+    """Indexes of the errors in LINES that g++ adds after a missing method called with template arguments.
+
+    Without the method, `t.stop<int>(1)` reads as `t.stop < int > (1)`, so g++ also reports the syntax of that
+    expression. The messages differ with the arguments, so the place decides: inside the <...> of the call or at the
+    `)` of its empty `()`. The one place outside the call is a macro that has the call in its arguments and puts it
+    in a declaration, like EXPECT_TRUE of googletest. Any other error, also on the same line, is not a follow-up."""
+    calls = missing_calls(lines, functions)
+    found = set()
+    owner = None  # index of the error that a note belongs to, when its message is the one for such a macro
+    for i, line in enumerate(lines):
+        at = ERROR_AT.match(line)
+        if at:
+            owner = i if at.group(4) == MACRO_FOLLOW_UP else None
+        place = at or MACRO_AT.match(line)
+        if not place:
+            continue
+        for source, code, start, (opening, closing, paren), width in calls.get(place.group(1, 2), ()):
+            index = text_index(source, int(place.group(3)), width)
+            if index is None:
+                continue
+            if at and FOLLOW_UP.match(at.group(4)) and (
+                    opening < index <= closing
+                    or index > paren and code[index:index + 1] == ")" and not code[paren + 1:index].strip()):
+                found.add(i)
+            macro = re.compile(r"\w+\s*\(").match(code, index)
+            if owner is not None and macro and macro.end() <= start < (list_end(code, macro.end() - 1) or 0):
+                found.add(owner)
+    return found
+
+
 def classify_red(out, new_functions):
     """'yes' for a failing test or a missing new function, 'build-error' for any other compile/link error."""
     missing = set()
     for pat in MISSING_FUNC:
         missing.update(pat.findall(out))
-    errors = [l for l in out.splitlines() if COMPILER_ERROR.search(l)]
+    lines = out.splitlines()
+    for line in lines:
+        if "undefined reference to" in line:
+            missing.update(UNDEFINED.findall(without_template_args(line)))
+    errors = [i for i, l in enumerate(lines) if COMPILER_ERROR.search(l)]
     if not errors and not missing:
         return "yes"
     if missing and missing <= {bare_name(f) for f in new_functions}:
-        unexplained = [l for l in errors if not names_any(l, missing) and "ld returned" not in l]
-        return "yes" if not unexplained else "build-error"
+        unexplained = {i for i in errors if not names_any(lines[i], missing) and "ld returned" not in lines[i]}
+        return "yes" if unexplained <= follow_up_errors(lines, missing) else "build-error"
     return "build-error"
 
 

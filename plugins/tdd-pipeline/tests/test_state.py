@@ -79,8 +79,8 @@ class StateTest(unittest.TestCase):
 
     def test_test_pattern_that_never_matches_is_refused(self):
         write(self.root, "test/a.cc", "A\n")
-        for pattern, hint in (("test", "write test/**"), ("test/", "write test/**"), ("./test/**", "relative"),
-                              ("/test/**", "relative"), ("**/test/**", "at any depth")):
+        for pattern, hint in (("test", "write test/**"), ("test/", "write test/**"), ("newtests/", "write newtests/**"),
+                              ("./test/**", "relative"), ("/test/**", "relative"), ("**/test/**", "at any depth")):
             write(self.root, ".tdd/test-patterns", pattern + "\n")
             r = run_script("state.py", ["start", "--goal", "g"], root=self.root)
             self.assertEqual(r.returncode, 2, pattern)

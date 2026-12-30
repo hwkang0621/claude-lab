@@ -110,7 +110,7 @@ def pattern_problem(root, pattern):
     """Why PATTERN would match no file, or None. A pattern that never matches leaves the tests unlocked unseen."""
     if pattern.startswith(("/", "./", "../")):
         return "write it relative to the project folder, without / or ./ in front"
-    if os.path.isdir(os.path.join(root, pattern)):
+    if pattern.endswith("/") or os.path.isdir(os.path.join(root, pattern)):
         return "that is a folder; write %s/**" % pattern.rstrip("/")
     if pattern.endswith("/**") and any(c in pattern[:-3] for c in "*?["):
         return "the folder before /** takes no wildcard; test/** already matches a test folder at any depth"

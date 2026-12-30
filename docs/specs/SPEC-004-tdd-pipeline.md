@@ -1,6 +1,6 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.0, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
 - 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계, 실제 프로젝트에 써 보고 고친 것)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
@@ -526,7 +526,7 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 
 **확인:** 단위 테스트(`test_spec_confirm.py`)와, 진짜 Claude Code 2.1.358에 정해 둔 답만 내는 가짜 API를 붙인 시험이에요. 화면에서 확인, 멈추기, 직접 쓴 답, Esc, 60초 뒤 저절로 넘어감과 `claude -p`를 한 번씩 봤고, 확인만 다음 단계로 갔어요. 진짜 모델이 skill의 지시대로 묻는지는 아직 돌려 보지 않았어요.
 
-## 실제 프로젝트에 써 보고 고친 것(2026-12-30, tdd-pipeline 0.6.0)
+## 실제 프로젝트에 써 보고 고친 것(2026-12-30, tdd-pipeline 0.6.0, 0.6.1)
 C++ 프로젝트에 적용하면서 나온 네 가지예요. 고치는 것과 `.tdd/test-patterns` 파일은 사용자 결정이고, 아래에서 "더한 것"은 Claude 제안, PR 병합으로 채택이에요.
 
 - **되돌린 테스트가 다시 빌드되지 않음:** 되돌릴 때 수정 시각까지 옛것으로 돌아가서, make와 ninja가 약해진 테스트로 만든 object를 그대로 썼어요. 그 라운드는 실패로 끝나지만 다음 라운드가 소스를 고치지 않아도 통과했어요. 이제 되돌린 파일의 수정 시각을 새로 매겨요.
@@ -539,6 +539,14 @@ C++ 프로젝트에 적용하면서 나온 네 가지예요. 고치는 것과 `.
 - **새 C++ 메서드의 red:** `has no member named`, `is not a member of`와 클래스 이름이 붙은 `undefined reference`를 읽어요.
   - **더한 것:** `new_functions`에는 `stop`와 `Timer::stop` 둘 다 쓸 수 있어요. 비교는 마지막 이름으로만 해요.
   - **더한 것:** 오류 줄이 새 함수 때문인지는 오류 메시지의 따옴표 안에 그 이름이 있는지로 봐요. 전에는 줄 어디에든 이름이 있으면 됐어서, `tests/test_stop.cc`의 문법 오류가 `stop` 때문으로 읽혀 red가 됐어요. 메서드 이름은 짧고 테스트 파일 이름에 자주 들어가요.
+  - **템플릿 인자를 적은 호출(0.6.1):** 없는 메서드를 `t.stop<int>(1)`처럼 부르면 g++가 `<`를 부등호로 읽어 문법 오류를 몇 줄 더 내요. 문구가 인자마다 달라서 위치로 판정해요. g++가 함께 보여 주는 소스 줄에서 그 호출의 `<...>` 안이거나 빈 `()`의 `)`이면 딸린 오류로 봐요. googletest의 `EXPECT_TRUE`처럼 호출을 감싼 매크로 안에서 나는 `before '(' token` 오류도 같아요. 같은 줄이라도 그 밖의 오류는 `build-error`예요.
+    - 괄호 짝은 문자, 문자열, 주석을 뺀 코드에서만 맞춰요. `EXPECT_TRUE(s[0] == ')' && t.stop<int>(1))`의 `')'`가 매크로를 닫지 않아요.
+    - `t.stop<1 +>(1)`처럼 템플릿 인자 안에서 연산자의 짝이 빠졌으면 `<...>` 안의 오류라도 `build-error`예요. `t.stop<int int>(1)`이나 `t.stop<sizeof>(1)`처럼 연산자와 상관없는 오타는 딸린 오류와 같은 문구로 나와서 red로 읽혀요.
+    - 호출을 감싼 매크로의 정의가 깨져서 같은 `before '(' token` 오류를 내면 함께 딸린 오류로 읽혀요. 메서드가 생긴 뒤에 드러나요.
+    - 소스 줄이 출력에 있어야 해서 g++ 9부터 되고, `-fno-diagnostics-show-caret`을 쓰면 안 돼요.
+    - 조건을 `if (...)`에 넣는 매크로나 Catch2의 `CHECK`에 `int` 같은 기본 타입을 적은 호출을 바로 넣으면, g++가 매크로 끝까지 오류를 내서 `build-error`로 남아요. 결과를 변수에 먼저 받으면 red예요.
+    - g++는 그런 호출 뒤의 같은 문장에 있는 문법 오류를 알리지 않을 때가 있어요. `t.stop<int>(1 +)`는 red로 읽히고, 메서드가 생긴 뒤에야 드러나요.
+  - **클래스 인자에 포인터나 괄호가 있는 `undefined reference`(0.6.1):** `net::Box<char const*>::put(int)`이나 `net::Box<void (int)>::put(int)`에서 이름을 `Box`로 읽던 것을 `put`으로 읽어요. 템플릿 인자를 먼저 지우고 이름을 찾아요. `new_functions`에 `Box<void(int)>::put`처럼 적어도 돼요.
   - 있던 메서드의 인자를 바꾼 호출과, C++ 메서드가 없다는 clang의 메시지는 계속 `build-error`예요.
 
 **확인:** 네 가지 모두 고치기 전 코드에서 실패하는 단위 테스트가 있어요. 첫 번째는 make로 빌드하며 약해진 테스트, 지운 테스트, 약해진 헤더, 더한 헤더를 두 라운드씩 돌리고, 네 번째는 실제 g++의 메시지로도 봐요.
