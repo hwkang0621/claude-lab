@@ -8,7 +8,7 @@
     {
       "name": "c-tooling",
       "source": "./plugins/c-tooling",
-      "description": "c-format-guard hooks: clang-format after C/C++ edits, cppcheck before git commit",
+      "description": "c-format-guard hooks: clang-format on the C/C++ lines Claude changed, cppcheck before git commit",
       "homepage": "https://github.com/hwkang0621/claude-lab/tree/main/plugins/c-tooling",
       "repository": "https://github.com/hwkang0621/claude-lab"
     },

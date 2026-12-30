@@ -1,5 +1,5 @@
 {
-  "description": "c-format-guard: clang-format after C/C++ edits, cppcheck before git commit",
+  "description": "c-format-guard: clang-format on changed C/C++ lines, cppcheck before git commit",
   "hooks": {
     "PostToolUse": [
       {

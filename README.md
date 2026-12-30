@@ -9,7 +9,7 @@
 ## 플러그인
 | 이름 | 내용 |
 |---|---|
-| c-tooling | c-format-guard hook: C/C++ 파일 수정 뒤 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
+| c-tooling | c-format-guard hook: C/C++ 파일을 고치면 바뀐 줄만 clang-format(`.clang-format`이 있는 프로젝트만), `git commit` 전 cppcheck. 끄는 법은 [plugins/c-tooling/README.md](plugins/c-tooling/README.md) |
 | tech-digest | 커널, netdev, iproute2·tc, nftables, eBPF, 셀룰러 데이터 경로, Claude Code·AI 에이전트 소식을 짧게 요약하는 스킬 |
 | tdd-pipeline | C/C++ 버그 수정과 작은 기능을 테스트부터 쓰고 고치는 스킬. 새 테스트가 고치기 전 코드에서 실패하는지 스크립트로 확인하고, 고치는 동안 hook으로 테스트를 잠금. 기본은 agent 하나(`single`)이고 마지막 독립 리뷰(`reviewed`)나 역할을 나눈 agent는 골라서 씀. `reviewed`에는 opencode의 다른 모델을 더해 두 리뷰를 하나로 합칠 수 있음. 언제 무엇을 쓰는지는 [plugins/tdd-pipeline/README.md](plugins/tdd-pipeline/README.md) |
 | net-verify | net-state: adb로 붙은 임베디드 보드의 라우팅, 정책 규칙, 방화벽, tc, rmnet, clat 상태를 Claude가 읽기만 하게 하는 도구. 보드가 붙은 PC의 작은 프로그램(gate)이 정해진 이름만 통과시킴. 켜는 법은 [plugins/net-verify/README.md](plugins/net-verify/README.md) |

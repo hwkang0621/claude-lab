@@ -21,7 +21,7 @@ and start Claude Code again. Windows paths such as `D:\proj\a.c` are converted w
 
 | When | What runs | Result |
 |---|---|---|
-| After Claude writes or edits a C/C++ file | `clang-format -i --style=file` on that file | The file is reformatted with the project's own `.clang-format`. If it changed, Claude is told to read it again before the next edit. |
+| After Claude writes or edits a C/C++ file | `clang-format -i --style=file --lines=…` on the lines that the edit added or changed | Those lines are formatted with the project's own `.clang-format`; the rest of the file stays as it is. If anything changed, Claude is told to read the file again before the next edit. |
 | Before Claude runs `git commit` (also `git -C <dir> commit`) | `cppcheck --enable=warning --inline-suppr` on the C/C++ files that differ from `HEAD` | Findings stop the commit and are shown to Claude, which can fix them and commit again. |
 
 C/C++ means `.c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .inl`. Other files are never touched.
@@ -29,6 +29,10 @@ C/C++ means `.c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .inl`. Other files are 
 Details:
 
 - **Formatting is opt-in per project.** Nothing is formatted unless a `.clang-format` or `_clang-format` file sits in the file's folder or a parent folder. A project without one is left exactly as it is.
+- **Only the lines of that edit are formatted.** They come from the diff that Claude Code hands to the hook, not from git, so it works the same outside a repository, and your own uncommitted lines are left alone.
+  - A file that Claude creates with the Write tool is formatted whole, since every line is new.
+  - An edit that only deletes lines formats nothing. Neither does one whose changed lines Claude Code doesn't report, such as overwriting a file larger than about 10 MB.
+  - clang-format works on whole statements and include blocks: a changed line inside a call that spans several lines reformats that call, and an added `#include` sorts the block it is in. `SortIncludes: Never` in `.clang-format` turns the sorting off.
 - **cppcheck checks tracked files that changed**, staged or not. A brand-new file that the same command stages (`git add new.c && git commit`) is not seen yet, because the hook runs before the command.
 - A false positive can be silenced with a `// cppcheck-suppress <id>` comment, or with a `.cppcheck-suppressions` file at the repository root (passed as `--suppressions-list`).
 - If cppcheck itself fails to run, the commit goes ahead.
@@ -48,5 +52,5 @@ Details:
 }
 ```
 
-  Keep only the line for the hook you want off.
+  Keep only the line for the hook you want off. `C_FORMAT_GUARD_DISABLE_FORMAT` turns formatting off completely, changed lines included.
 - Formatting in one project only: don't add a `.clang-format` there (or remove it).
