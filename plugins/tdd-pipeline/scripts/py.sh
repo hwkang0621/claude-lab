@@ -3,7 +3,7 @@
 # Windows with Git Bash). Hooks call it as: py.sh <script.py> [args...]
 # Fast path: with no run under .tdd/ the hooks have nothing to do, so skip starting Python.
 if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.tdd/current" ]; then
-  case "${1:-}" in guard_tests.py|subagent_stop.py) exit 0 ;; esac
+  case "${1:-}" in guard_tests.py|subagent_stop.py|spec_answer.py) exit 0 ;; esac
 fi
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$1"

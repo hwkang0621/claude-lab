@@ -1,5 +1,5 @@
 {
-  "description": "tdd-pipeline: lock test files during implementation (PreToolUse) and run the tests when the implementer stops (SubagentStop). Both do nothing unless a run is active under .tdd/.",
+  "description": "tdd-pipeline: lock test files during implementation (PreToolUse), record that the user confirmed a spec change (PostToolUse), and run the tests when the implementer stops (SubagentStop). They do nothing unless a run is active under .tdd/.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,6 +8,18 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" guard_tests.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" spec_answer.py",
             "timeout": 20
           }
         ]
