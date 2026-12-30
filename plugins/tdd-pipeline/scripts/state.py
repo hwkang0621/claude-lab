@@ -69,6 +69,17 @@ def exclude_from_git(root):
         pass  # a sandbox may keep .git read-only; the diff leaves .tdd/ out by pathspec anyway
 
 
+def read_setting(root, name, default=""):
+    """The text of .tdd/NAME without spaces around it, or DEFAULT without that file."""
+    try:
+        with open(os.path.join(tddlib.tdd_root(root), name), encoding="utf-8-sig") as f:
+            return f.read().strip()
+    except OSError:
+        return default
+    except UnicodeDecodeError:
+        fail(".tdd/%s is not UTF-8 text; save it as UTF-8 (`>` in Windows PowerShell 5.1 writes UTF-16)" % name)
+
+
 def pick_second_reviewer(args, root, mode):
     """The opencode model named for this run or in .tdd/second-reviewer; None without one, or outside reviewed mode."""
     model = args.second_reviewer
@@ -77,11 +88,7 @@ def pick_second_reviewer(args, root, mode):
     if model and mode != "reviewed":
         fail("--second-reviewer works in reviewed mode only")
     if not model and mode == "reviewed":
-        try:
-            with open(os.path.join(tddlib.tdd_root(root), "second-reviewer"), encoding="utf-8") as f:
-                model = f.read().strip()
-        except OSError:
-            pass
+        model = read_setting(root, "second-reviewer")
     why = second_review.problem(model) if model else None
     if why:
         fail(why)
@@ -96,11 +103,7 @@ def pick_confirm_spec(args, root, mode):
         return False
     value = args.confirm_spec
     if not value:
-        try:
-            with open(os.path.join(tddlib.tdd_root(root), "confirm-spec"), encoding="utf-8") as f:
-                value = f.read().strip()
-        except OSError:
-            value = "off"
+        value = read_setting(root, "confirm-spec", "off")
     if value not in ("on", "off"):
         fail(".tdd/confirm-spec must be on or off, not %r" % value)
     return value == "on"
@@ -119,11 +122,7 @@ def pattern_problem(root, pattern):
 
 def pick_test_patterns(root):
     """The patterns in .tdd/test-patterns, one per line; they replace the defaults. [] without any."""
-    try:
-        with open(os.path.join(tddlib.tdd_root(root), "test-patterns"), encoding="utf-8-sig") as f:
-            lines = [l.strip() for l in f]
-    except OSError:
-        return []
+    lines = [l.strip() for l in read_setting(root, "test-patterns").split("\n")]
     patterns = [l for l in lines if l and not l.startswith("#")]
     for pattern in patterns:
         why = pattern_problem(root, pattern)
@@ -144,11 +143,7 @@ def cmd_start(args, root):
         fail("--goal is empty")
     mode = args.mode
     if not mode:
-        try:
-            with open(os.path.join(tddlib.tdd_root(root), "mode"), encoding="utf-8") as f:
-                mode = f.read().strip()
-        except OSError:
-            mode = ""
+        mode = read_setting(root, "mode")
     mode = mode or tddlib.DEFAULT_MODE
     if mode not in tddlib.MODES:
         fail("unknown mode %r; use one of %s" % (mode, ", ".join(tddlib.MODES)))

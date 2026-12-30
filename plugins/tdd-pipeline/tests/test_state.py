@@ -97,6 +97,26 @@ class StateTest(unittest.TestCase):
                        stdin={"tool_name": "Edit", "tool_input": {"file_path": os.path.join(self.root, "test/net/timer.cc")}})
         self.assertEqual(r.returncode, 2, out)
 
+    def test_setting_that_is_not_utf8_is_refused(self):
+        for name, args in (("test-patterns", []), ("mode", []), ("confirm-spec", []),
+                           ("second-reviewer", ["--mode", "reviewed"])):
+            for data in ("# \uc2dc\ud5d8\ntest/**\n".encode("cp949"), "on\n".encode("utf-16")):
+                with self.subTest(name=name, data=data):
+                    path = write(self.root, ".tdd/" + name, "")
+                    with open(path, "wb") as f:
+                        f.write(data)
+                    r = run_script("state.py", ["start", "--goal", "g"] + args, root=self.root)
+                    self.assertEqual((r.returncode, r.stderr), (2, ""))
+                    self.assertIn(".tdd/%s is not UTF-8" % name, json.loads(r.stdout)["error"])
+                    self.assertIsNone(tddlib.current_run(self.root))
+                    os.remove(path)
+
+    def test_settings_with_a_byte_order_mark(self):
+        write(self.root, ".tdd/mode", "\ufefflean\n")
+        write(self.root, ".tdd/confirm-spec", "\ufeffon\n")
+        out = self.start("--goal", "g")
+        self.assertEqual((out["mode"], out["confirm_spec"]), ("lean", True))
+
     def test_bad_mode_is_rejected(self):
         r = run_script("state.py", ["start", "--goal", "x", "--mode", "fast"], root=self.root)
         self.assertNotEqual(r.returncode, 0)
