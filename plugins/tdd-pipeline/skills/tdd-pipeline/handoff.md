@@ -6,7 +6,7 @@ hand-off documents refer to them by ID.
 
 | File | Written by | Front matter | Body | Max |
 |---|---|---|---|---|
-| `00-task.md` | `state.py start` | `goal`, `mode`, `spec_dir`, `build_command`, `test_command`, optional `test_patterns` and `second_reviewer` | the request, word for word | 60 lines |
+| `00-task.md` | `state.py start` | `goal`, `mode`, `spec_dir`, `build_command`, `test_command`, optional `test_patterns`, `second_reviewer` and `confirm_spec` | the request, word for word | 60 lines |
 | `01-design.md` | designer | `stage`, `status` (ready/blocked), `spec_files`, `criteria` (id, change, test_hint), `files` (at most 3 in the role-split modes; single and reviewed list every file), `functions`, `new_functions`, `build_command`, `test_command` | cause, change, what not to change | 120 lines |
 | `02-design-review.md` | design-reviewer, saved by the SubagentStop hook | `verdict` (approve/revise), `issues` | one reason per issue | 40 lines |
 | `spec-trace.md` | `spec_trace.py` | `added`, `changed`, `removed`, `deleted_without_mark`, `reused`, `retest`, `uncovered` | fixed note | |
@@ -19,10 +19,10 @@ hand-off documents refer to them by ID.
 | `06-review-1.md`, `06-review-2.md` | with a second reviewer: final-reviewer (saved by the hook), and the other model (saved by `second_review.py`) | `verdict` | as above | 60 lines |
 
 Other files in the run folder: `phase` (current step), `counters.json` (rounds, blocked and restored test
-edits), `spec-base/` (the spec as it was at the start), `tests.sha256` and `snapshot/` (the locked tests),
-`rejected/` (test files added during the fix), `diff.patch` (what the reviewer read), `diff-after-review.patch`
-(if the diff is written again after the review), `second-review.json` (state of the background review), `logs/`
-(full output).
+edits), `spec-base/` (the spec as it was at the start), `spec-agreed/` (with `confirm_spec`: the spec as the user
+last agreed to it), `tests.sha256` and `snapshot/` (the locked tests), `rejected/` (test files added during the fix),
+`diff.patch` (what the reviewer read), `diff-after-review.patch` (if the diff is written again after the review),
+`second-review.json` (state of the background review), `logs/` (full output).
 
 ## Spec files
 

@@ -54,6 +54,10 @@ When the user asks for a review by another model too and names it, pass `--secon
 can keep the name in `.tdd/second-reviewer`; `--second-reviewer none` leaves it out for one run. If the JSON
 holds `second_reviewer`, follow "With a second reviewer" in section 4.
 
+When the user wants to check the spec before the tests are written, pass `--confirm-spec on`; a project can keep `on`
+in `.tdd/confirm-spec`, and `--confirm-spec off` leaves it out for one run. If the JSON holds `confirm_spec`, do
+section 6 right after every `spec_trace.py`, before phase `tests`.
+
 ## 2. locked and lean (role-split agents)
 
 lean skips the two review steps (2b and 2h); everything else is the same.
@@ -71,7 +75,7 @@ b. **Design review (locked).** Phase `design-review`. Agent `tdd-pipeline:design
 
 c. **Spec trace.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/spec_trace.py"`. It writes `spec-trace.md` (tests to rewrite, criteria without
    tests). If it reports `reused` IDs, send the designer back once: "Run folder: <run_dir>. Criterion IDs
-   were reused; see spec-trace.md." and run the trace again.
+   were reused; see spec-trace.md." and run the trace again. With `confirm_spec`: section 6 now.
 
 d. **Tests.** Phase `tests`. Agent `tdd-pipeline:test-writer`: "Run folder: <run_dir>. Write the tests."
 
@@ -106,7 +110,7 @@ i. **Finish.** `python3 "${CLAUDE_SKILL_DIR}/../../scripts/state.py" finish`.
 No agents. You do each step yourself, in order, and the scripts and hooks still apply:
 
 1. Phase `design`: read the code, update the spec criteria (format in `handoff.md`), write `01-design.md`.
-2. `spec_trace.py`; phase `tests`: write the tests with `/* spec: ID */` comments and `03-tests.md` (keep `new_test_command` narrow so it builds and runs only the new tests, not unrelated checks).
+2. `spec_trace.py` (with `confirm_spec`: section 6 now); phase `tests`: write the tests with `/* spec: ID */` comments and `03-tests.md` (keep `new_test_command` narrow so it builds and runs only the new tests, not unrelated checks).
 3. Phase `red`: `run_tests.py red`. Not `yes`: fix the tests once, then finish blocked.
 4. `snapshot_tests.py snapshot`; phase `implement`: change the source only. A hook refuses test edits.
 5. `run_tests.py green`; on fail, read `05-test-result.md` and fix the source; at most 3 rounds.
@@ -125,9 +129,10 @@ blocked):
      block." Still `unknown`: go to 9 and say so in the report.
    - `fix` or `rework`: check each finding against the code. Leave out one that is wrong and say why in
      `04-impl.md`; do 7 and 8 for the rest.
-7. If a finding needs a test (missing, too narrow or wrong): phase `tests`, write or correct it and update
-   `03-tests.md`; phase `red`, `run_tests.py red`. Here `red: no` is fine when only the test was missing. Then
-   `snapshot_tests.py snapshot` to lock the tests again.
+7. If a finding changes the spec and the run has `confirm_spec`: section 6 first. If a finding needs a test
+   (missing, too narrow or wrong): phase `tests`, write or correct it and update `03-tests.md`; phase `red`,
+   `run_tests.py red`. Here `red: no` is fine when only the test was missing. Then `snapshot_tests.py snapshot` to
+   lock the tests again.
 8. Phase `fix`: change the source only, then `run_tests.py green`; at most 2 rounds. There is no second review.
 9. `state.py finish`.
 
@@ -162,7 +167,32 @@ then phase `tests` and Agent `tdd-pipeline:implementer` asked to write the tests
 `implement` and the implementer again to implement, then the test-checker; repeat implement and check up to
 3 rounds. Then `state.py diff`, phase `review`, the code-reviewer as in 2h, and `state.py finish`.
 
-## 6. Report
+## 6. Confirm the spec (only when `state.py start` printed `confirm_spec`)
+
+`python3 "${CLAUDE_SKILL_DIR}/../../scripts/spec_confirm.py" show`. `not needed`: go on without a word. `needed`: the
+spec now says something the user has not agreed to, and `state.py phase` refuses the next steps until they have.
+
+a. Write to the user in their language: the lines in `changes` with every criterion sentence word for word, and for
+   each criterion one sentence on what in the request led to it, or that you added it yourself. If `state.py start`
+   printed `spec_waiting_from`, say that part of this was left open by an earlier run.
+b. Ask with AskUserQuestion, one question that ends in `(spec <code>)` with the `code` from the JSON. Options, with
+   descriptions in the user's language: `Confirm` (in Korean `확인`), `Change`, `Stop`. Keep the `Confirm` label as it
+   is: a hook reads the answer and records it. Never answer for the user or record it another way.
+   - Confirmed: go on; `state.py phase tests` now works.
+   - `Change` or words of their own: if they did not say what to change, ask and end your turn. Then correct the spec
+     and `01-design.md` (locked and lean: Agent `tdd-pipeline:designer`: "Run folder: <run_dir>. The user asks for
+     this change to the spec: <their words>. Revise the spec and the design.", and in locked the design review
+     again), run `spec_trace.py` and start again at `show`.
+   - `Stop`: finish blocked with "the user stopped at the spec".
+   - Nobody answered, or the question was closed: do not ask again and do not go on. Say that the run waits for their
+     answer and end your turn. When they write again, start again at `show`.
+c. No AskUserQuestion tool (an unattended run such as `claude -p`): finish blocked with "the spec change was not
+   confirmed: nobody to ask", and put `changes` in the report.
+
+A later change to the spec, also one after the review, waits in the same way and shows only what is new. After a stop
+the changed spec stays in the project: say so, and offer to put the files back from `<run_dir>/spec-agreed/`.
+
+## 7. Report
 
 `state.py finish` prints one line that starts with `TDD RESULT`. Reply with that line exactly as printed, then
 two or three sentences: what was wrong, which files changed (`changed_files` in `04-impl.md`), and anything the code review
