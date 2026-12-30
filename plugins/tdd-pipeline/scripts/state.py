@@ -106,6 +106,32 @@ def pick_confirm_spec(args, root, mode):
     return value == "on"
 
 
+def pattern_problem(root, pattern):
+    """Why PATTERN would match no file, or None. A pattern that never matches leaves the tests unlocked unseen."""
+    if pattern.startswith(("/", "./", "../")):
+        return "write it relative to the project folder, without / or ./ in front"
+    if os.path.isdir(os.path.join(root, pattern)):
+        return "that is a folder; write %s/**" % pattern.rstrip("/")
+    if pattern.endswith("/**") and any(c in pattern[:-3] for c in "*?["):
+        return "the folder before /** takes no wildcard; test/** already matches a test folder at any depth"
+    return None
+
+
+def pick_test_patterns(root):
+    """The patterns in .tdd/test-patterns, one per line; they replace the defaults. [] without any."""
+    try:
+        with open(os.path.join(tddlib.tdd_root(root), "test-patterns"), encoding="utf-8-sig") as f:
+            lines = [l.strip() for l in f]
+    except OSError:
+        return []
+    patterns = [l for l in lines if l and not l.startswith("#")]
+    for pattern in patterns:
+        why = pattern_problem(root, pattern)
+        if why:
+            fail(".tdd/test-patterns: %s: %s" % (pattern, why))
+    return patterns
+
+
 def refuse_unconfirmed(root, run):
     if spec_confirm.waiting(root, run):
         fail("the user has not confirmed the spec change yet; go on with spec_confirm.py show")
@@ -128,6 +154,7 @@ def cmd_start(args, root):
         fail("unknown mode %r; use one of %s" % (mode, ", ".join(tddlib.MODES)))
     second = pick_second_reviewer(args, root, mode)
     confirm = pick_confirm_spec(args, root, mode)
+    patterns = pick_test_patterns(root)
     previous = tddlib.current_run(root)
     base = tddlib.tdd_root(root)
     os.makedirs(base, exist_ok=True)
@@ -139,6 +166,8 @@ def cmd_start(args, root):
         front["build_command"] = args.build
     if args.test:
         front["test_command"] = args.test
+    if patterns:
+        front["test_patterns"] = patterns
     if second:
         front["second_reviewer"] = second
     if confirm:
@@ -156,6 +185,8 @@ def cmd_start(args, root):
         f.write(run_id + "\n")
     exclude_from_git(root)
     out = {"run_dir": tddlib.rel_to_root(run, root), "run_id": run_id, "mode": mode}
+    if patterns:
+        out["test_patterns"] = patterns
     if second:
         out["second_reviewer"] = second
     if confirm:

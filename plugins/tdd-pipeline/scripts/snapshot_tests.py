@@ -3,7 +3,9 @@
 
     snapshot_tests.py snapshot   after the red check: hash every test file and keep a copy
     snapshot_tests.py verify     after each implementation round: put back changed or deleted tests,
-                                 move new test files out to .tdd/<run>/rejected/; exit 1 if anything changed
+                                 move new test files out to .tdd/<run>/rejected/; exit 1 if anything changed.
+                                 Then every locked test gets a new modification time, so the build tool
+                                 rebuilds what it made from the changed ones
 
 Test files are those listed in 03-tests.md (test_files) plus every file that matches the run's test
 patterns (00-task.md test_patterns, default tests/**, test_*.c, *_test.c, *_test.cc), leaving out build
@@ -108,8 +110,30 @@ def snapshot(root, run):
     return {"files": len(files), "hash_file": tddlib.rel_to_root(os.path.join(run, HASH_FILE), root)}
 
 
+def mark_modified(root, rels):
+    """Give all RELS one new modification time, so make and other build tools rebuild whatever came from them.
+
+    One time for all: a checked-in generated file must not look older than its source. The time comes from the
+    file system, not from this machine's clock, because it is compared with the times of built objects."""
+    stamp = None
+    for rel in rels:
+        path = os.path.join(root, rel)
+        if stamp is None:
+            os.utime(path)
+            stamp = os.stat(path).st_mtime_ns
+            continue
+        try:
+            os.utime(path, ns=(stamp, stamp))
+        except PermissionError:  # a writable file of another user takes only the current time
+            os.utime(path)
+
+
 def verify(root, run):
-    """Compare with the snapshot and undo any change. Returns the lists of changed, deleted and added files."""
+    """Compare with the snapshot and undo any change. Returns the lists of changed, deleted and added files.
+
+    After an undo every locked file counts as modified. The copy brings back the old modification time, and a build
+    tool would keep the object it built from the weakened test: the next round would pass without a fix. Touching
+    only the files put back is not enough, since a changed or added header sits in the objects of other tests."""
     if not os.path.exists(os.path.join(run, HASH_FILE)):
         return {"snapshot": "none", "changed": [], "deleted": [], "added": []}
     hashes = read_hashes(run)
@@ -133,6 +157,7 @@ def verify(root, run):
             shutil.move(os.path.join(root, rel), dst)
     n = len(changed) + len(deleted) + len(added)
     if n:
+        mark_modified(root, sorted(hashes))
         tddlib.bump(run, "restored_test_files", n)
     return {"changed": changed, "deleted": deleted, "added": added}
 

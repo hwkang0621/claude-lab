@@ -125,6 +125,39 @@ mode but `subagent`.
 The stop catches mistakes; it is not a sandbox. A Bash command that runs another program can still write under
 `.tdd/`. Why it works this way: [ADR 0023](../../docs/adr/0023-tdd-pipeline-confirm-spec.md).
 
+## Which files are tests
+
+Test files are locked during the fix and read for their `/* spec: ID */` comments. By default they are `tests/**`,
+`test_*.c`, `*_test.c` and `*_test.cc`, plus the files the run lists in `03-tests.md`. For another layout, list the
+patterns of the project:
+
+```
+mkdir -p .tdd
+echo 'test/**' > .tdd/test-patterns
+```
+
+One pattern per line, relative to the project folder; empty lines and lines that start with `#` are skipped. **The
+list replaces the defaults**, so repeat the ones you still need. It is read when a run starts.
+
+- `test/**`: everything in a `test` folder at any depth, also `lib/test/`.
+- `*_test.cpp`: files of that name in any folder.
+- `src/*/check_*.c`: a path from the project folder; `*` also matches `/`.
+
+A pattern that could never match, such as `test/` or `/test/**`, stops the start with the reason.
+
+**Let git ignore the build folder** (`.gitignore` or `.git/info/exclude`). `test/**` also matches `build/test/`, and
+files git ignores are left out. Otherwise the text files a build writes there, such as those of CMake, are locked as
+tests and the next build fails the round.
+
+If a test was changed during the fix anyway, it is put back and every locked file gets a new modification time. The
+next build then compiles all tests again, once, so that nothing built from the changed test is left.
+
+## New functions and C++ methods
+
+A new test may call a function that does not exist yet. The red check accepts that build error only for the names under
+`new_functions` in `01-design.md`: `stop` or `Timer::stop`, where only the last name is compared. For C++ methods it
+reads the messages of g++, not of clang. A call with new arguments to a method that already exists stays a build error.
+
 ## Requirements
 
 - Python 3 (standard library only) on PATH as `python3`, `python` or `py -3`; the hooks start it through

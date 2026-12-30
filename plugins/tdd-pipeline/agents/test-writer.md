@@ -16,8 +16,8 @@ if it exists, and the existing tests. Do not read the design's body for how to f
    the new sentence, or delete them for a removed one. Leave tests of kept criteria as they are.
 3. Do not change source files. Test build wiring (a test target in a Makefile) is fine.
 4. Build and run the new tests once. They should fail now, because the fix does not exist yet. Do not make them
-   pass. They must compile: a compile error is not a failing test, except a call to a function that
-   `01-design.md` lists under new_functions.
+   pass. They must compile: a compile error is not a failing test, except a call to a function or C++
+   method that `01-design.md` lists under new_functions.
 5. Write `.tdd/<run-id>/03-tests.md`, at most 40 lines:
 
 ```

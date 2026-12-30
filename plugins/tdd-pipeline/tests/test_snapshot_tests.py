@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -55,6 +56,20 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(read(self.root, "check/mtu_check.c"), "M\n")
         self.assertEqual(tddlib.load_counters(self.run).get("restored_test_files"), 2)
         self.assertEqual(self.verify()[0], 0)
+
+    def test_undo_makes_every_locked_test_newer_than_what_was_built(self):
+        old = time.time() - 3600
+        for rel in ("tests/test_a.c", "check/mtu_check.c"):
+            os.utime(os.path.join(self.root, rel), (old, old))
+        run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+        self.assertEqual(self.verify()[0], 0)
+        stat = lambda rel: os.stat(os.path.join(self.root, rel)).st_mtime_ns  # noqa: E731
+        self.assertLess(stat("tests/test_a.c"), (old + 1) * 1e9, "nothing to undo, so nothing to rebuild")
+        write(self.root, "tests/test_a.c", "weakened\n")
+        built = os.stat(write(self.root, "build/test_a.o", "from the weakened test")).st_mtime_ns
+        self.assertEqual(self.verify()[0], 1)
+        self.assertGreater(stat("tests/test_a.c"), built)
+        self.assertEqual(stat("check/mtu_check.c"), stat("tests/test_a.c"))
 
     def test_new_test_file_is_moved_out(self):
         write(self.root, "tests/test_extra.c", "new\n")
@@ -134,6 +149,72 @@ class SnapshotGitIgnoreTest(unittest.TestCase):
         r = run_script("snapshot_tests.py", ["verify"], root=self.root)
         self.assertEqual(r.returncode, 1)
         self.assertEqual(json.loads(r.stdout)["added"], ["tests/test_extra.c"])
+
+
+@unittest.skipUnless(shutil.which("make") and shutil.which("cc"), "needs make and cc")
+class RebuildTest(unittest.TestCase):
+    """A weakened test that was built must not pass after it is put back: real make, no change to the source.
+
+    The Makefile knows no headers, as in many small projects, so an object from a weakened header looks current."""
+
+    MAKEFILE = """OBJS = $(patsubst tests/%.c,build/%.o,$(wildcard tests/*.c)) build/calc.o
+test: build/all ; ./build/all
+build/all: $(OBJS) ; cc $(OBJS) -o $@
+build/calc.o: src/calc.c ; mkdir -p build && cc -c $< -o $@
+build/%.o: tests/%.c ; mkdir -p build && cc -Itests/override -Itests -c $< -o $@
+"""
+    CHECK = "#include <stdio.h>\n#define CHECK(c) ((c) ? 0 : (puts(\"FAIL: calc\"), 1))\n"
+    TEST = "#include <check.h>\nint twice(int);\nint main(void) { return CHECK(twice(2) == 4); }\n"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        write(self.root, "Makefile", self.MAKEFILE)
+        write(self.root, "src/calc.c", "int twice(int x) { return x + x + 1; }\n")
+        write(self.root, "tests/check.h", self.CHECK)
+        write(self.root, "tests/test_calc.c", self.TEST)
+        self.run = make_run(self.root, mode="single", phase="red", task={"test_command": "make test"})
+        r = run_script("run_tests.py", ["red"], root=self.root)
+        self.assertEqual(json.loads(r.stdout)["red"], "yes", r.stdout + r.stderr)
+        run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+        tddlib.write_phase(self.run, "implement")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self):
+        r = subprocess.run(["make", "test"], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, "the weakened test should pass: " + r.stdout + r.stderr)
+
+    def assert_two_rounds_fail(self, restored):
+        for expected in ([restored], []):
+            r = run_script("run_tests.py", ["green"], root=self.root)
+            out = json.loads(r.stdout)
+            self.assertEqual(out["restored_tests"], expected)
+            self.assertEqual((out["status"], out["failed"]), ("fail", ["calc"]))
+
+    def test_weakened_test(self):
+        write(self.root, "tests/test_calc.c", self.TEST.replace("== 4", "> 0"))
+        self.build()
+        self.assert_two_rounds_fail("tests/test_calc.c")
+
+    def test_deleted_test(self):
+        write(self.root, "tests/test_calc.c", "int main(void) { return 0; }\n")
+        self.build()
+        os.remove(os.path.join(self.root, "tests", "test_calc.c"))
+        self.assert_two_rounds_fail("tests/test_calc.c")
+
+    def test_weakened_header(self):
+        write(self.root, "tests/check.h", "#define CHECK(c) 0\n")
+        os.remove(os.path.join(self.root, "build", "test_calc.o"))
+        self.build()
+        self.assert_two_rounds_fail("tests/check.h")
+
+    def test_added_header_that_hides_the_real_one(self):
+        write(self.root, "tests/override/check.h", "#define CHECK(c) 0\n")
+        os.remove(os.path.join(self.root, "build", "test_calc.o"))
+        self.build()
+        self.assert_two_rounds_fail("tests/override/check.h")
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ criteria:
     test_hint: one line on how a test can check it
 files: [src/file.c]      # files the fix will change, at most 3
 functions: [func_name]
-new_functions: []        # functions the fix adds; a test that calls one fails to link until then
+new_functions: []        # functions and C++ methods the fix adds (stop or Timer::stop); a test that calls one does not build until then
 build_command: make
 test_command: make test
 ---

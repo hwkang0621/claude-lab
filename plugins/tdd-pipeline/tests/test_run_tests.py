@@ -1,10 +1,12 @@
 """Tests for scripts/run_tests.py (red and green checks).
 
 Run from the repository root:  python3 -I plugins/tdd-pipeline/tests/test_run_tests.py
-Commands are small shell one-liners so no compiler is needed.
+Commands are small shell one-liners so no compiler is needed; the C++ messages come from g++ where it is installed.
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,6 +97,73 @@ class RedTest(RunTestsBase):
         rc, out = self.call("red")
         self.assertEqual(rc, 2)
         self.assertIn("test command", out["error"])
+
+
+class ClassifyCppTest(unittest.TestCase):
+    """A missing new C++ method is red; anything else that does not build is not."""
+
+    MISSING = (
+        "t.cc:3:5: error: 'class net::Timer' has no member named 'stopAll'; did you mean 'stop'?",
+        "t.cc:3:5: error: \u2018class net::Timer\u2019 has no member named \u2018stopAll\u2019",
+        "t.cc:3:11: error: 'stopAll' is not a member of 'net::Timer'",
+        "/usr/bin/ld: t.o: in function `main':\nt.cc:(.text+0x23): undefined reference to `net::Timer::stopAll(int)'\n"
+        "collect2: error: ld returned 1 exit status",
+        "t.cc:(.text+0x23): undefined reference to `void net::Box<int, char>::stopAll<int>(int)'",
+        "t.cc:2:23: error: 'void Fake::stopAll()' marked 'override', but does not override\n"
+        "t.cc:3:5: error: 'struct Timer' has no member named 'stopAll'",
+    )
+
+    def test_missing_new_method_is_red(self):
+        for out in self.MISSING:
+            for name in ("stopAll", "Timer::stopAll", "void net::Timer::stopAll(int)"):
+                with self.subTest(out=out, name=name):
+                    self.assertEqual(run_tests.classify_red(out, [name]), "yes")
+
+    def test_missing_method_that_is_not_new_is_a_build_error(self):
+        for out in self.MISSING:
+            with self.subTest(out=out):
+                self.assertEqual(run_tests.classify_red(out, ["Timer"]), "build-error")
+                other = out + "\nt.cc:4:5: error: 'class net::Timer' has no member named 'stopAl'"
+                self.assertEqual(run_tests.classify_red(other, ["stopAll"]), "build-error")
+
+    def test_file_named_after_the_method_does_not_hide_an_error(self):
+        out = ("tests/test_stop.cc:3:5: error: 'class Timer' has no member named 'stop'\n"
+               "tests/test_stop.cc:9:3: error: expected ';' before '}' token")
+        self.assertEqual(run_tests.classify_red(out, ["stop"]), "build-error")
+        self.assertEqual(run_tests.classify_red(out.splitlines()[0], ["stop"]), "yes")
+
+    def test_part_of_another_word_does_not_hide_an_error(self):
+        out = ("t.c:3:5: error: implicit declaration of function 'set' [-Werror=implicit-function-declaration]\n"
+               "t.c:4:5: error: 'struct s' has no member named 'offset'")
+        self.assertEqual(run_tests.classify_red(out, ["set"]), "build-error")
+        out = ("t.c:3:5: error: implicit declaration of function 'set' [-Werror=implicit-function-declaration]\n"
+               "t.c:4:5: error: invalid operands to binary + (have 'offset_t' and 'char *')")
+        self.assertEqual(run_tests.classify_red(out, ["set"]), "build-error")
+
+    def test_follow_up_message_about_the_new_function_is_still_red(self):
+        out = ("t.c:3:5: error: implicit declaration of function 'parse' [-Werror=implicit-function-declaration]\n"
+               "t.c:3:5: error: nested extern declaration of 'parse' [-Werror=nested-externs]")
+        self.assertEqual(run_tests.classify_red(out, ["parse"]), "yes")
+
+    @unittest.skipUnless(shutil.which("g++"), "needs g++")
+    def test_real_gcc_messages(self):
+        rule = "struct Timer { int stop(); int declared(); static int count(); };\n"
+        cases = (
+            ("Timer r; return r.stopAll();", "stopAll", "yes"),
+            ("Timer r, *p = &r; return p->stopAll();", "stopAll", "yes"),
+            ("return Timer::stopAll();", "stopAll", "yes"),
+            ("Timer r; return r.declared();", "Timer::declared", "yes"),
+            ("Timer r; return r.stopAll() + r.stopAl();", "stopAll", "build-error"),
+            ("Timer r; return r.stop(1);", "stop", "build-error"),  # changed arguments: not a new function
+        )
+        env = dict(os.environ, LC_ALL="C")
+        with tempfile.TemporaryDirectory() as d:
+            for body, new, expected in cases:
+                src = write(d, "t.cc", rule + "int main() { " + body + " }\n")
+                r = subprocess.run(["g++", src, "-o", os.path.join(d, "t")], capture_output=True, text=True, env=env)
+                self.assertNotEqual(r.returncode, 0, body)
+                with self.subTest(body=body):
+                    self.assertEqual(run_tests.classify_red(r.stderr, [new]), expected, r.stderr)
 
 
 class GreenTest(RunTestsBase):

@@ -5,6 +5,7 @@ Run from the repository root:  python3 -I plugins/tdd-pipeline/tests/test_spec_t
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -88,6 +89,22 @@ class SpecTraceTest(unittest.TestCase):
         tddlib.set_front_matter_key(os.path.join(self.run, "00-task.md"), "spec_dir", "docs-spec")
         rc, out = self.trace()
         self.assertEqual(out["changed"], ["MTU-002"])
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_build_outputs_are_not_read(self):
+        tddlib.set_front_matter_key(os.path.join(self.run, "00-task.md"), "test_patterns", ["test/**"])
+        write(self.root, "test/mtu.cc", TESTS)
+        write(self.root, "build/test/mtu.cc", TESTS)  # test/** matches a test folder at any depth
+        write(self.root, "build/test/out.txt", "// spec: MTU-004\n")
+        write(self.root, "gen/extra.cc", "// spec: MTU-005\n")
+        write(self.root, ".gitignore", "build/\ngen/\n")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        rc, out = self.trace()
+        self.assertEqual(out["retest"], ["test/mtu.cc:3 MTU-002", "test/mtu.cc:3 MTU-003"])
+        self.assertEqual(out["uncovered"], ["MTU-004", "MTU-005"])
+        # A file named in 03-tests.md is a test even if git ignores it.
+        tddlib.write_doc(os.path.join(self.run, "03-tests.md"), {"test_files": ["gen/extra.cc"]})
+        self.assertEqual(self.trace()[1]["uncovered"], ["MTU-004"])
 
 
 if __name__ == "__main__":

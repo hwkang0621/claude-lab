@@ -1,7 +1,7 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.5.0, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
-- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계)
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.0, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계, 실제 프로젝트에 써 보고 고친 것)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
 
@@ -107,9 +107,9 @@ test_command: make check
 구성 2, 4, 5에서 켜요. hook은 `.tdd/<run-id>/phase` 파일이 있을 때만 움직여서, plugin을 설치해도 평소 작업에는 영향이 없어요.
 
 ### 테스트 파일 보호
-1. **해시 기록:** `test-writer`가 끝나면 `scripts/snapshot_tests.py`가 `03-tests.md`의 `test_files`와 기존 테스트 파일(기본 패턴 `tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`, 바꿀 수 있음)의 해시를 `.tdd/<run-id>/tests.sha256`에 적어요.
+1. **해시 기록:** `test-writer`가 끝나면 `scripts/snapshot_tests.py`가 `03-tests.md`의 `test_files`와 기존 테스트 파일(기본 패턴 `tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`, `.tdd/test-patterns`로 바꿈)의 해시를 `.tdd/<run-id>/tests.sha256`에 적어요.
 2. **PreToolUse hook:** 구현 단계에서 Edit, Write, MultiEdit가 테스트 파일을 건드리면 막고(exit 2) "테스트는 고칠 수 없어요. 설계가 틀렸다고 보면 `04-impl.md`에 이유를 적고 멈추세요"를 agent에 돌려줘요. hook 입력의 `agent_type`이 `tdd-pipeline:implementer`면 구현 단계예요. subagent가 없는 2번 구성은 진행 skill이 쓰는 `phase` 파일로 알아요(1단계 확인 결과).
-3. **마지막 확인:** Bash(`sed -i`, 리다이렉트)로 쓰는 것은 hook으로 다 막지 못해요. 그래서 구현 단계가 끝날 때마다 해시를 다시 비교하고, 바뀐 테스트 파일이 있으면 `git checkout`으로 되돌린 뒤 그 라운드를 실패로 쳐요. 결정적인 마지막 방어선이에요.
+3. **마지막 확인:** Bash(`sed -i`, 리다이렉트)로 쓰는 것은 hook으로 다 막지 못해요. 그래서 구현 단계가 끝날 때마다 해시를 다시 비교하고, 바뀐 테스트 파일이 있으면 되돌리고 다시 빌드되게 한 뒤 그 라운드를 실패로 쳐요. 결정적인 마지막 방어선이에요.
 
 plugin에 넣은 agent의 앞머리 hooks는 돌지 않아요(1단계 확인 결과). 그래서 hook은 plugin의 `hooks/hooks.json`에 두고 `agent_type`이나 `phase` 파일로 단계를 구분해요.
 
@@ -525,6 +525,23 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 `TDD RESULT` 줄에는 켠 실행만 `spec_confirm=confirmed`, `unchanged`, `waiting` 가운데 하나가 붙어요.
 
 **확인:** 단위 테스트(`test_spec_confirm.py`)와, 진짜 Claude Code 2.1.358에 정해 둔 답만 내는 가짜 API를 붙인 시험이에요. 화면에서 확인, 멈추기, 직접 쓴 답, Esc, 60초 뒤 저절로 넘어감과 `claude -p`를 한 번씩 봤고, 확인만 다음 단계로 갔어요. 진짜 모델이 skill의 지시대로 묻는지는 아직 돌려 보지 않았어요.
+
+## 실제 프로젝트에 써 보고 고친 것(2026-12-30, tdd-pipeline 0.6.0)
+C++ 프로젝트에 적용하면서 나온 네 가지예요. 고치는 것과 `.tdd/test-patterns` 파일은 사용자 결정이고, 아래에서 "더한 것"은 Claude 제안, PR 병합으로 채택이에요.
+
+- **되돌린 테스트가 다시 빌드되지 않음:** 되돌릴 때 수정 시각까지 옛것으로 돌아가서, make와 ninja가 약해진 테스트로 만든 object를 그대로 썼어요. 그 라운드는 실패로 끝나지만 다음 라운드가 소스를 고치지 않아도 통과했어요. 이제 되돌린 파일의 수정 시각을 새로 매겨요.
+  - **더한 것:** 되돌린 파일만이 아니라 잠근 테스트 전부에 같은 시각을 매겨요. 헤더를 약하게 바꾸거나 같은 이름의 헤더를 더하면 다른 테스트의 object에 남는데, Makefile이 헤더 의존성을 모르면 되돌린 파일만으로는 다시 빌드되지 않았어요. 대신 되돌린 라운드에 테스트를 한 번 모두 다시 빌드해요.
+  - `make clean`을 부르는 방법은 프로젝트마다 명령이 달라서 쓰지 않았어요.
+- **프로젝트별 테스트 패턴:** `.tdd/test-patterns`에 한 줄에 하나씩 적으면 시작할 때 `00-task.md`의 `test_patterns`에 들어가고 기본 패턴을 대신해요. 빈 파일은 없는 것과 같아요. 테스트 위치는 실행마다 바뀌지 않아서 명령줄 옵션은 두지 않았어요.
+  - **더한 것:** `test/`나 `/test/**`처럼 어떤 파일에도 맞지 않는 패턴은 시작할 때 거절해요. 그냥 두면 테스트가 잠기지 않은 것을 알 수 없어요.
+- **`spec_trace.py`가 빌드 결과물까지 읽음:** `test/**`는 `build/test/`에도 맞아요. 이제 `snapshot_tests.py`가 잠그는 목록만 읽어요. 느린 것 말고도, 빌드 폴더에 복사된 테스트를 `retest`로 알리던 것이 없어져요.
+  - 빌드 폴더를 git이 무시하지 않으면 CMake가 쓰는 텍스트 파일이 테스트로 잠기고, 다음 빌드가 그것을 바꿔 라운드가 실패해요. 전에도 `tests/**`에서 있던 일이에요. 어느 폴더가 빌드 폴더인지 짐작하지 않고, 무시 목록에 넣으라고 README에 적었어요.
+- **새 C++ 메서드의 red:** `has no member named`, `is not a member of`와 클래스 이름이 붙은 `undefined reference`를 읽어요.
+  - **더한 것:** `new_functions`에는 `stop`와 `Timer::stop` 둘 다 쓸 수 있어요. 비교는 마지막 이름으로만 해요.
+  - **더한 것:** 오류 줄이 새 함수 때문인지는 오류 메시지의 따옴표 안에 그 이름이 있는지로 봐요. 전에는 줄 어디에든 이름이 있으면 됐어서, `tests/test_stop.cc`의 문법 오류가 `stop` 때문으로 읽혀 red가 됐어요. 메서드 이름은 짧고 테스트 파일 이름에 자주 들어가요.
+  - 있던 메서드의 인자를 바꾼 호출과, C++ 메서드가 없다는 clang의 메시지는 계속 `build-error`예요.
+
+**확인:** 네 가지 모두 고치기 전 코드에서 실패하는 단위 테스트가 있어요. 첫 번째는 make로 빌드하며 약해진 테스트, 지운 테스트, 약해진 헤더, 더한 헤더를 두 라운드씩 돌리고, 네 번째는 실제 g++의 메시지로도 봐요.
 
 ## 2차 전에 고친 것(2026-12-22, tdd-pipeline 0.1.2)
 4단계 1차(PR #37)에서 숨은 테스트는 통과했는데 4번 구성이 blocked로 끝난 두 번과, 3번 구성의 red가 남지 않던 것을 고쳤어요(2026-12-22 사용자가 "먼저 고치기").
