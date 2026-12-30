@@ -73,7 +73,8 @@ OTHER_PROBLEM = re.compile(
     r"|Use of uninitialised value|Syscall param |Source and destination overlap|Jump to the invalid address"
     r"|Argument '\w+' of function|.* (?:definitely|possibly) lost in loss record|Possible data race))"
 )
-FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
+FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|(?<![-/\w])fail(?:ed|ures?)\b(?!\.\w)|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
+NO_FAILURES = re.compile(r"\b0 (?:\w+ )?fail(?:ed|ures?)\b|\bfail(?:ed|ures?)\s*[:=]\s*0\b", re.I)
 
 
 def command_error(run):
@@ -323,7 +324,7 @@ def excerpt(out):
     # Prefer real failure, compiler or make lines over loose "error" words (e.g. -Werror, error.c).
     idx = next((i for i, l in enumerate(lines) if is_strong_problem(l)), None)
     if idx is None:
-        idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(l)), None)
+        idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(NO_FAILURES.sub("", l))), None)
     if idx is None:
         return lines[max(0, len(lines) - EXCERPT_LINES):]
     start = max(0, idx - 10)

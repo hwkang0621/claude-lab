@@ -446,6 +446,21 @@ class ExcerptTest(unittest.TestCase):
         got = run_tests.excerpt("\n".join(lines))
         self.assertIn("src/a.c:10:5: error: bad token", got)
 
+    def test_keeps_a_summary_that_is_the_only_failure_line(self):
+        for line in ("3 tests FAILED", "Tests failed: 3", "Failure in test_mtu", "1 test failed.", "9 passed, 1 failed",
+                     "10 failures"):
+            with self.subTest(line=line):
+                lines = (self._build_noise() + ["0 tests failed", "Failures: 0", "ctest --output-on-failure",
+                                                "cc -c lib/failed.c -o lib/failed.o"]
+                         + self._build_noise() + [line] + ["note %d" % i for i in range(60)])
+                got = run_tests.excerpt("\n".join(lines))
+                self.assertIn(line, got)
+                self.assertNotIn("0 tests failed", got)
+
+    def test_named_failure_comes_before_a_summary(self):
+        lines = ["1 of 9 groups failed"] + self._build_noise() + ["FAIL: test_mtu"]
+        self.assertIn("FAIL: test_mtu", run_tests.excerpt("\n".join(lines)))
+
     def _asan_report(self):
         """The shape of a real report: the error line, short stacks, then a long shadow memory dump."""
         return (["=" * 65,
