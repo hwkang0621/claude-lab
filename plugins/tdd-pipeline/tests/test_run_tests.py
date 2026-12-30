@@ -155,6 +155,110 @@ class ClassifyCppTest(unittest.TestCase):
                "t.c:3:5: error: nested extern declaration of 'parse' [-Werror=nested-externs]")
         self.assertEqual(run_tests.classify_red(out, ["parse"]), "yes")
 
+    @staticmethod
+    def gcc(source, *errors, line=9):
+        """g++ output for ERRORS, (column, message) pairs on one SOURCE line of t.cc."""
+        return "\n".join("t.cc:%d:%d: error: %s\n%5d | %s\n      | %s^" % (line, col, message, line, source, " " * (col - 1))
+                         for col, message in errors)
+
+    NO_STOP = "'struct net::Timer' has no member named 'stopAll'"
+
+    def test_follow_up_errors_inside_the_template_arguments_are_red(self):
+        out = self.gcc("  return t.stopAll<int>(1);", (12, self.NO_STOP),
+                       (20, "expected primary-expression before 'int'"), (20, "expected ';' before 'int'"),
+                       (23, "expected unqualified-id before '>' token"))
+        self.assertEqual(run_tests.classify_red(out, ["net::Timer::stopAll<int>"]), "yes")
+        self.assertEqual(run_tests.classify_red(out, ["stop"]), "build-error")
+
+    def test_columns_after_wide_characters(self):
+        # g++ 11 and later count screen columns (한 is 2 wide), older ones count bytes (한 is 3).
+        for shift in (1, 2):
+            with self.subTest(shift=shift):
+                out = self.gcc('  f("한"); t.stopAll<int>(1);', (13 + shift, self.NO_STOP),
+                               (21 + shift, "expected primary-expression before 'int'"))
+                self.assertEqual(run_tests.classify_red(out, ["stopAll"]), "yes")
+
+    def test_error_outside_the_template_call_is_a_build_error(self):
+        call = self.gcc("  t.stopAll<int>(1) int x;", (5, self.NO_STOP), (13, "expected primary-expression before 'int'"))
+        self.assertEqual(run_tests.classify_red(call, ["stopAll"]), "yes")
+        for name, other in (
+            ("same line", self.gcc("  t.stopAll<int>(1) int x;", (21, "expected ';' before 'int'"))),
+            ("same column, other line", self.gcc("  t.stopAll<int>(1) int x;",
+                                                 (13, "expected primary-expression before 'int'"), line=10)),
+            ("same place, other file", self.gcc("  t.stopAll<int>(1) int x;",
+                                                (13, "expected primary-expression before 'int'")).replace("t.cc", "u.cc")),
+            ("not a syntax message", self.gcc("  t.stopAll<int>(1) int x;", (13, "invalid use of incomplete type 'int'"))),
+        ):
+            with self.subTest(name):
+                self.assertEqual(run_tests.classify_red(call + "\n" + other, ["stopAll"]), "build-error")
+
+    def test_macro_of_a_system_header_around_the_template_call(self):
+        # For an installed googletest g++ reports the error in the macro body at the macro name.
+        in_macro = (18, "expected primary-expression before '(' token")
+        for source, name, expected in (("  net::Timer t;  EXPECT_TRUE(t.stopAll<int>(1));", 32, "yes"),
+                                       ("  net::Timer t;  EXPECT_TRUE(1); t.stopAll<int>(1);", 36, "build-error")):
+            with self.subTest(source=source):
+                out = self.gcc(source, (name, self.NO_STOP), in_macro,
+                               (name + 8, "expected primary-expression before 'int'"))
+                self.assertEqual(run_tests.classify_red(out, ["stopAll"]), expected)
+
+    def test_follow_up_without_the_source_line_is_a_build_error(self):
+        out = ("t.cc:9:12: error: " + self.NO_STOP + "\nt.cc:9:20: error: expected primary-expression before 'int'")
+        self.assertEqual(run_tests.classify_red(out, ["stopAll"]), "build-error")
+
+    @unittest.skipUnless(shutil.which("g++"), "needs g++")
+    def test_real_gcc_messages_for_template_calls(self):
+        rule = ("namespace net { struct Cfg { int a; }; enum class Mode { A }; constexpr int N = 3;\n"
+                "struct Timer { int stop(int); }; template <class T> struct Box { T v; }; }\n"
+                "#define EXPECT_EQ(a, b) check(#a, a, b)\n"
+                "#define EXPECT_TRUE(a) if (const Result r = Result(a)) ; else fail()\n"
+                "#define CHECK(a) do { if (!(a)) fail(); } while (0)\n"
+                "struct Result { template <class T> explicit Result(T) {} operator bool() const { return true; } };\n"
+                "template <class A, class B> void check(const char *, A, B); void fail();\n")
+        args = ("int", "int, char", "unsigned int", "const char*", "int*", "net::Cfg", "net::Cfg*", "const net::Cfg&",
+                "net::Cfg, int", "int, net::Cfg", "net::Box<int>", "net::Box<net::Box<int>>", "void(int)",
+                "3", "3, 4", "net::N", "(net::N > 2)", "net::Mode::A", "true", "int, 3", "")
+        calls = ["net::Timer t; %st.halt<%s>(%s);" % (before, a, value)
+                 for a in args for before, value in (("", "1"), ("", ""), ("auto r = ", "1"), ("return ", "1"))]
+        red = calls + [
+            "net::Timer t, *p = &t; p->halt<int>(1);",
+            "net::Box<int> t; t.halt<int>(1);",
+            "return net::Timer::halt<int>(1);",
+            "return halt<net::Cfg>(1);",
+            "net::Timer t; if (t.halt<int>(1) == 2) fail();",
+            "net::Timer t; bool b = t.halt<int>(1) > 2; int z = t.halt<net::Cfg>(3), y = 3;",
+            "net::Timer t; EXPECT_EQ(t.halt<int>(1), 2);",
+            "net::Timer t; EXPECT_EQ(2, t.halt<net::Cfg>(1));",
+            "net::Timer t; EXPECT_TRUE(t.halt<int>(1));",
+            "net::Timer t; EXPECT_TRUE(2 == t.halt<net::Cfg>(1));",
+            "\tconst char *s = \"한글\"; /* 타이머 */ net::Timer t; t.halt<int>(1);",
+        ]
+        broken = [
+            "net::Timer t; t.halt<int>(1);\nint x = ;",             # another line
+            "net::Timer t; int x = ; t.halt<int>(1);",              # the same line, before and after the call
+            "net::Timer t; t.halt<int>(1); int x = ;",
+            "net::Timer t; t.halt<net::Cfg>(1 +);",                 # the arguments of the call
+            "net::Timer t; t.halt<int,>(1);",                       # the template arguments
+            "net::Timer t; t.halt<net::Cfg,>(1);",
+            "net::Timer t; t.halt<, int>(1);",
+            "net::Timer t; t.halt<int>(1); t.stopp<int>(1);",       # not a new function
+            "net::Timer t; t.halt<net::Cfgg>(1);",                  # not a known type
+            "net::Timer t; EXPECT_TRUE(t.halt<int>(1)) int y;",
+            "net::Timer t; EXPECT_TRUE(t.halt<int>(1)); EXPECT_TRUE(+);",
+            "net::Timer t; t.halt<int>(1); int y = (*)(1);",
+            "net::Timer t; CHECK(t.halt<int>(1));",                 # g++ loses its place up to the end of the macro
+        ]
+        env = dict(os.environ, LC_ALL="C")
+        with tempfile.TemporaryDirectory() as d:
+            for expected, bodies in (("yes", red), ("build-error", broken)):
+                for body in bodies:
+                    src = write(d, "t.cc", rule + "int main() { " + body + "\n}\n")
+                    r = subprocess.run(["g++", "-std=c++17", "-fsyntax-only", src], capture_output=True, env=env)
+                    err = r.stderr.decode("utf-8", "replace")
+                    self.assertNotEqual(r.returncode, 0, body)
+                    with self.subTest(body=body):
+                        self.assertEqual(run_tests.classify_red(err, ["halt"]), expected, err)
+
     @unittest.skipUnless(shutil.which("g++"), "needs g++")
     def test_real_gcc_messages(self):
         rule = "struct Timer { int stop(); int declared(); static int count(); };\n"
