@@ -129,6 +129,37 @@ class ClassifyCppTest(unittest.TestCase):
         other = "t.cc:3:5: error: 'class net::Box<int>' has no member named 'int'"
         self.assertEqual(run_tests.classify_red(other, ["Box<int>::stopAll<int>"]), "build-error")
 
+    def test_undefined_reference_with_pointers_or_parentheses_in_template_args(self):
+        for symbol in ("net::Box<char const*>::stopAll(int)", "net::Box<void (int)>::stopAll(int)",
+                       "net::Box<int [3]>::stopAll(int)", "net::Box<net::Box<int&> >::stopAll(int)",
+                       "char* net::Box<char const*>::stopAll<char*>(char*)", "net::Timer::stopAll(int (*)(char*))",
+                       "net::Timer::stopAll[abi:cxx11]()"):
+            out = "t.cc:(.text+0x23): undefined reference to `%s'\ncollect2: error: ld returned 1 exit status" % symbol
+            for name in ("stopAll", "net::Box<void(int)>::stopAll", symbol):
+                with self.subTest(symbol=symbol, name=name):
+                    self.assertEqual(run_tests.classify_red(out, [name]), "yes")
+            for name in ("stop", "Box", "put"):
+                with self.subTest(symbol=symbol, name=name):
+                    self.assertEqual(run_tests.classify_red(out, [name]), "build-error")
+
+    @unittest.skipUnless(shutil.which("g++"), "needs g++")
+    def test_real_linker_messages(self):
+        rule = ("namespace net { template <class T> struct Box { void put(int); template <class U> U get(U); };\n"
+                "struct Timer { void stop(int (*)(char *)); }; }\n")
+        cases = [("net::Box<%s> b; b.put(1);" % arg, "put", "yes")
+                 for arg in ("int", "const char*", "void(int)", "int&", "int[3]", "net::Box<const char*>")]
+        cases += [("net::Box<const char*> b; b.get<char*>(nullptr);", "Box<const char*>::get<char*>", "yes"),
+                  ("net::Timer t; t.stop(nullptr);", "Timer::stop", "yes"),
+                  ("net::Box<const char*> b; b.put(1); b.get<int>(1);", "put", "build-error")]
+        with tempfile.TemporaryDirectory() as d:
+            for body, new, expected in cases:
+                src = write(d, "t.cc", rule + "int main() { " + body + " }\n")
+                r = subprocess.run(["g++", "-std=c++17", src, "-o", os.path.join(d, "t")], capture_output=True, text=True,
+                                   env=dict(os.environ, LC_ALL="C"))
+                self.assertIn("undefined reference", r.stderr, body)
+                with self.subTest(body=body):
+                    self.assertEqual(run_tests.classify_red(r.stderr, [new]), expected, r.stderr)
+
     def test_missing_method_that_is_not_new_is_a_build_error(self):
         for out in self.MISSING:
             with self.subTest(out=out):

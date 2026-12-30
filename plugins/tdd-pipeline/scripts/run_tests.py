@@ -41,9 +41,10 @@ FAIL_PATTERNS = (
     re.compile(r"^\s*(\S+:\d+):.*Assertion .* failed"),            # assert()
 )
 COMPILER_ERROR = re.compile(r"(:\d+(:\d+)?: (fatal )?error:|^\S+: error:|\berror: ld returned|undefined reference to)")
+# The part before the name: a return type, namespaces and classes. Read without template arguments, which can hold
+# any type: `char* net::Box<void (int)>::put<char*>(int)' is `char* net::Box::put(int)' here.
+UNDEFINED = re.compile(r"undefined reference to [`'\u2018\"](?:[\w~*&, ]+::)*(\w+)")
 MISSING_FUNC = (
-    # The part before the name: a return type, namespaces and classes, e.g. `void net::Box<int>::put(int)'.
-    re.compile(r"undefined reference to [`'\u2018\"](?:[\w~<>, ]+::)*(\w+)"),
     re.compile(r"implicit declaration of function [`'\u2018\"](\w+)"),
     re.compile(r"call to undeclared function [`'\u2018\"](\w+)"),
     re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] (?:was not declared|undeclared)"),
@@ -153,15 +154,18 @@ def failed_names(out):
     return names
 
 
+def without_template_args(text):
+    """TEXT without <...>, nested ones included, and without the [abi:...] tag that g++ puts after some names."""
+    while True:
+        stripped = re.sub(r"<[^<>]*>|\[abi:\w+\]", "", text)
+        if stripped == text:
+            return text
+        text = stripped
+
+
 def bare_name(function):
     """'int net::Box<int>::put<int>(int)' -> 'put': compilers name a missing method without class or template args."""
-    head = function.split("(")[0]
-    while True:
-        stripped = re.sub(r"<[^<>]*>", "", head)
-        if stripped == head:
-            break
-        head = stripped
-    words = re.findall(r"\w+", head)
+    words = re.findall(r"\w+", without_template_args(function).split("(")[0])
     return words[-1] if words else function
 
 
@@ -277,6 +281,9 @@ def classify_red(out, new_functions):
     for pat in MISSING_FUNC:
         missing.update(pat.findall(out))
     lines = out.splitlines()
+    for line in lines:
+        if "undefined reference to" in line:
+            missing.update(UNDEFINED.findall(without_template_args(line)))
     errors = [i for i, l in enumerate(lines) if COMPILER_ERROR.search(l)]
     if not errors and not missing:
         return "yes"
