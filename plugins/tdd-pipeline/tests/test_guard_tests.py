@@ -133,6 +133,17 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.guard(bash_call(cmd, IMPL)).returncode, 0)
 
+    def test_perl_writes_only_with_the_i_switch(self):
+        make_run(self.root, phase="implement")
+        for args in ("-i -pe s/1/2/", "-pi -e s/1/2/", "-i.bak -pe s/1/2/", "-0777pi -e s/1/2/", "-Mstrict -pi -e s/1/2/",
+                     "-pe s/1/2/ -i", "-I lib -i -pe s/1/2/", "-wpi -Mstrict -e s/1/2/", "-lpi -e s/1/2/"):
+            with self.subTest(args=args):
+                self.assertEqual(self.guard(bash_call("perl %s tests/test_a.c" % args, IMPL)).returncode, 2)
+        for args in ("-Mstrict -ne print", "-Mstrict -MList::Util=first -ne print", "-Ilib -ne print", "-I lib -ne print",
+                     "-ne print", "-neprint", "-ne 'print if /-i/'", "-CSi -ne print", "tools/list.pl -i", "-- list.pl -i"):
+            with self.subTest(args=args):
+                self.assertEqual(self.guard(bash_call("perl %s tests/test_a.c" % args, IMPL)).returncode, 0)
+
     def test_bash_reads_and_builds_are_allowed(self):
         make_run(self.root, phase="implement")
         for cmd in ("cat tests/test_a.c", "make test", "gcc -o build/t tests/test_a.c src/a.c",

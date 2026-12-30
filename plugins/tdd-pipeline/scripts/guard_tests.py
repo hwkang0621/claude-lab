@@ -100,6 +100,23 @@ def split_commands(command):
     return cmds
 
 
+def perl_in_place(args):
+    """Whether perl gets its -i switch, alone or in a group like -pi. In -Mstrict and -Ilib the i is part of a value."""
+    args = list(args)
+    while args:
+        arg = args.pop(0)
+        if not arg.startswith("-") or arg in ("-", "--"):
+            return False  # the script; what follows is for it
+        for n, c in enumerate(arg[1:], 2):
+            if c == "i":
+                return True
+            if c in "eEI" and n == len(arg) and args:
+                args.pop(0)  # the value is the next word
+            if c in "eEIMmCdDFVx":
+                break  # the rest of the word is a value
+    return False
+
+
 def bash_targets(command, root):
     """Paths a shell command visibly writes, as absolute paths."""
     base = root
@@ -139,7 +156,7 @@ def bash_targets(command, root):
                                    (a.startswith("-") and not a.startswith("--") and "i" in a[1:]) for a in rest):
             for a in plain:
                 add(a, base)
-        elif name == "perl" and any(a.startswith("-") and "i" in a[1:] for a in rest):
+        elif name == "perl" and perl_in_place(rest):
             for a in plain:
                 add(a, base)
         elif name in ("tee", "rm", "truncate", "unlink", "shred", "touch"):
