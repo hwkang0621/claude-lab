@@ -58,6 +58,45 @@ class StateTest(unittest.TestCase):
         self.assertIn("line two: with colon", body)
         self.assertEqual(self.start("--goal", "x", "--mode", "single")["mode"], "single")
 
+    def test_test_patterns_file(self):
+        write(self.root, ".tdd/test-patterns", "\ufeff# tests of this project\n\n  test/**  \r\nspec_[ab].cc\n")
+        out = self.start("--goal", "g")
+        run = os.path.join(self.root, out["run_dir"])
+        self.assertEqual(out["test_patterns"], ["test/**", "spec_[ab].cc"])
+        self.assertEqual(tddlib.test_patterns(run), ("test/**", "spec_[ab].cc"))
+        for rel, expected in (("test/net/timer.cc", True), ("lib/spec_a.cc", True), ("src/timer.cc", False),
+                              ("tests/timer.cc", False)):  # the file replaces the defaults
+            self.assertEqual(tddlib.is_test_file(rel, run), expected, rel)
+
+    def test_no_test_patterns_means_the_defaults(self):
+        for text in (None, "", "# nothing yet\n\n"):
+            if text is not None:
+                write(self.root, ".tdd/test-patterns", text)
+            out = self.start("--goal", "g")
+            self.assertNotIn("test_patterns", out)
+            run = os.path.join(self.root, out["run_dir"])
+            self.assertEqual(tddlib.test_patterns(run), tddlib.DEFAULT_TEST_PATTERNS)
+
+    def test_test_pattern_that_never_matches_is_refused(self):
+        write(self.root, "test/a.cc", "A\n")
+        for pattern, hint in (("test", "write test/**"), ("test/", "write test/**"), ("./test/**", "relative"),
+                              ("/test/**", "relative"), ("**/test/**", "at any depth")):
+            write(self.root, ".tdd/test-patterns", pattern + "\n")
+            r = run_script("state.py", ["start", "--goal", "g"], root=self.root)
+            self.assertEqual(r.returncode, 2, pattern)
+            self.assertIn(hint, json.loads(r.stdout)["error"])
+
+    def test_test_patterns_file_decides_what_is_locked(self):
+        write(self.root, "test/net/timer.cc", "R\n")
+        write(self.root, ".tdd/test-patterns", "test/**\n")
+        out = self.start("--goal", "g")
+        r = run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+        self.assertEqual(json.loads(r.stdout)["files"], 1)
+        run_script("state.py", ["phase", "implement"], root=self.root)
+        r = run_script("guard_tests.py", root=self.root,
+                       stdin={"tool_name": "Edit", "tool_input": {"file_path": os.path.join(self.root, "test/net/timer.cc")}})
+        self.assertEqual(r.returncode, 2, out)
+
     def test_bad_mode_is_rejected(self):
         r = run_script("state.py", ["start", "--goal", "x", "--mode", "fast"], root=self.root)
         self.assertNotEqual(r.returncode, 0)
