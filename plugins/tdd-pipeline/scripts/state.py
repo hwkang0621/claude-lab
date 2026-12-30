@@ -109,6 +109,16 @@ def pick_confirm_spec(args, root, mode):
     return value == "on"
 
 
+def pick_spec_dir(args, root):
+    """The spec folder of this run. Not one that holds .tdd/: the run copies its spec there, into itself, and with the
+    project folder as the spec every source file would be spec."""
+    spec = os.path.realpath(os.path.join(root, args.spec_dir))
+    state = os.path.realpath(tddlib.tdd_root(root))
+    if state == spec or state.startswith(spec.rstrip(os.sep) + os.sep):
+        fail("--spec-dir %s holds .tdd/ itself; name a folder with only the spec files, such as specs" % args.spec_dir)
+    return args.spec_dir
+
+
 def pattern_problem(root, pattern):
     """Why PATTERN would match no file, or None. A pattern that never matches leaves the tests unlocked unseen."""
     if pattern.startswith(("/", "./", "../")):
@@ -150,13 +160,14 @@ def cmd_start(args, root):
     second = pick_second_reviewer(args, root, mode)
     confirm = pick_confirm_spec(args, root, mode)
     patterns = pick_test_patterns(root)
+    spec_dir = pick_spec_dir(args, root)
     previous = tddlib.current_run(root)
     base = tddlib.tdd_root(root)
     os.makedirs(base, exist_ok=True)
     run_id = new_run_id(base)
     run = os.path.join(base, run_id)
     os.makedirs(os.path.join(run, "logs"))
-    front = {"goal": goal.splitlines()[0][:200], "mode": mode, "spec_dir": args.spec_dir}
+    front = {"goal": goal.splitlines()[0][:200], "mode": mode, "spec_dir": spec_dir}
     if args.build:
         front["build_command"] = args.build
     if args.test:
@@ -169,7 +180,7 @@ def cmd_start(args, root):
         front["confirm_spec"] = True
     body = "## Request\n\n" + goal + "\n"
     tddlib.write_doc(os.path.join(run, "00-task.md"), front, body)
-    spec_src = os.path.join(root, args.spec_dir)
+    spec_src = os.path.join(root, spec_dir)
     if os.path.isdir(spec_src):
         shutil.copytree(spec_src, os.path.join(run, "spec-base"))
     else:

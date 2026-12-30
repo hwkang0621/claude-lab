@@ -44,7 +44,8 @@ CHECK-like macro goes around it: inside some macros g++ reports more errors and 
 
 An ID is `<AREA>-<number>`. A number is never reused, so a dropped criterion keeps its line with
 `(removed)`. One criterion is one behaviour that one test can check. If the project already has a spec
-format with IDs, keep it and point `spec_dir` at it.
+format with IDs, keep it and point `spec_dir` at it (`state.py start --spec-dir docs/spec`). It must be a folder with
+only the spec files; the project folder itself is refused.
 
 ## Tests
 

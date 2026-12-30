@@ -117,6 +117,19 @@ class StateTest(unittest.TestCase):
         out = self.start("--goal", "g")
         self.assertEqual((out["mode"], out["confirm_spec"]), ("lean", True))
 
+    def test_spec_dir_that_holds_the_run_state_is_refused(self):
+        for i, spec_dir in enumerate((".", "./", "", "..", "specs/..", "{project}", ".tdd", "../link")):
+            with self.subTest(spec_dir=spec_dir):
+                project = os.path.join(self.root, str(i), "project")
+                write(project, "specs/mtu.md", "- MTU-001: x\n")
+                if spec_dir == "../link":
+                    os.symlink("project", os.path.join(self.root, str(i), "link"))
+                r = run_script("state.py", ["start", "--goal", "g", "--spec-dir", spec_dir.format(project=project)],
+                               root=project)
+                self.assertEqual((r.returncode, r.stderr[-200:]), (2, ""))
+                self.assertIn("--spec-dir", json.loads(r.stdout)["error"])
+                self.assertFalse(os.path.exists(os.path.join(project, ".tdd")), "nothing is left behind")
+
     def test_bad_mode_is_rejected(self):
         r = run_script("state.py", ["start", "--goal", "x", "--mode", "fast"], root=self.root)
         self.assertNotEqual(r.returncode, 0)
