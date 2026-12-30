@@ -24,6 +24,13 @@ last agreed to it), `tests.sha256` and `snapshot/` (the locked tests), `rejected
 `diff.patch` (what the reviewer read), `diff-after-review.patch` (if the diff is written again after the review),
 `second-review.json` (state of the background review), `logs/` (full output).
 
+## New functions
+
+`new_functions` in `01-design.md` lists the functions and C++ methods the fix adds. A test that does not build only
+because one of them is missing counts as red. Write `stop` or `Timer::stop`; only the last name is compared.
+Everything else that does not build is `build-error`. That includes a call with new arguments to a method that already
+exists, and a missing C++ method when clang builds the tests: only g++ messages are read for methods.
+
 ## Spec files
 
 `specs/<feature>.md` in the project (the folder is `spec_dir` in `00-task.md`). Criteria are list lines:
@@ -43,8 +50,9 @@ Each test carries the IDs it checks in a comment: `/* spec: NET-003 */`, `// spe
 `spec_trace.py` uses these to find tests to rewrite when a criterion changes and criteria with no test.
 
 Test files are the files listed in `03-tests.md` plus every file matching the test patterns (default
-`tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`; set `test_patterns` in `00-task.md` for another layout).
-Built objects and binaries are not test files.
+`tests/**`, `test_*.c`, `*_test.c`, `*_test.cc`). For another layout the project lists its patterns in
+`.tdd/test-patterns`, one per line; `state.py start` copies them to `test_patterns` in `00-task.md`, where they replace
+the defaults. Built objects, binaries and files git ignores are not test files, unless `03-tests.md` lists them.
 
 ## Modes
 
