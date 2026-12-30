@@ -10,8 +10,9 @@
 
 Commands come from the front matter: build_command and test_command from 01-design.md (else 00-task.md),
 new_test_command from 03-tests.md (else test_command). A compile error is not a red test, except a missing
-function that 01-design.md lists under new_functions. Full output goes to .tdd/<run>/logs/; the result
-document keeps the failing test names and at most 40 lines around the first failure.
+function or C++ method that 01-design.md lists under new_functions (stop or Timer::stop; only the last name is
+compared). Full output goes to .tdd/<run>/logs/; the result document keeps the failing test names and at most
+40 lines around the first failure.
 """
 import argparse
 import json
@@ -40,11 +41,16 @@ FAIL_PATTERNS = (
 )
 COMPILER_ERROR = re.compile(r"(:\d+(:\d+)?: (fatal )?error:|^\S+: error:|\berror: ld returned|undefined reference to)")
 MISSING_FUNC = (
-    re.compile(r"undefined reference to [`'\u2018\"](\w+)"),
+    # The part before the name: a return type, namespaces and classes, e.g. `void net::Box<int>::put(int)'.
+    re.compile(r"undefined reference to [`'\u2018\"](?:[\w~<>, ]+::)*(\w+)"),
     re.compile(r"implicit declaration of function [`'\u2018\"](\w+)"),
     re.compile(r"call to undeclared function [`'\u2018\"](\w+)"),
     re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] (?:was not declared|undeclared)"),
+    re.compile(r"has no member named [`'\u2018\"](\w+)"),
+    re.compile(r"[`'\u2018\"](\w+)[`'\u2019\"] is not a member of"),
 )
+QUOTED = re.compile(r"[`'\u2018\"]([^`'\u2018\u2019\"]*)['\u2019\"]")
+MESSAGE_START = re.compile(r"\berror: |(?=\bundefined reference to )")
 OTHER_PROBLEM = re.compile(
     r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
     r"|\b(?:Segmentation fault|Aborted|Assertion .* failed|Bus error)\b"
@@ -141,6 +147,20 @@ def failed_names(out):
     return names
 
 
+def bare_name(function):
+    """'int net::Timer::stop(int)' -> 'stop': compilers name a missing method without its class."""
+    words = re.findall(r"\w+", function.split("(")[0])
+    return words[-1] if words else function
+
+
+def names_any(line, functions):
+    """Whether the message of an error LINE quotes one of FUNCTIONS.
+
+    The path in front does not count: tests/test_stop.cc is no reason to accept a syntax error in that file."""
+    message = MESSAGE_START.split(line, maxsplit=1)[-1]
+    return any(set(re.findall(r"\w+", quoted)) & functions for quoted in QUOTED.findall(message))
+
+
 def classify_red(out, new_functions):
     """'yes' for a failing test or a missing new function, 'build-error' for any other compile/link error."""
     missing = set()
@@ -149,9 +169,8 @@ def classify_red(out, new_functions):
     errors = [l for l in out.splitlines() if COMPILER_ERROR.search(l)]
     if not errors and not missing:
         return "yes"
-    if missing and missing <= set(new_functions):
-        unexplained = [l for l in errors
-                       if not any(f in l for f in missing) and "ld returned" not in l]
+    if missing and missing <= {bare_name(f) for f in new_functions}:
+        unexplained = [l for l in errors if not names_any(l, missing) and "ld returned" not in l]
         return "yes" if not unexplained else "build-error"
     return "build-error"
 
