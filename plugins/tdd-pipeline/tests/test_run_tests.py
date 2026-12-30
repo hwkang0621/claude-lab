@@ -288,6 +288,10 @@ class ClassifyCppTest(unittest.TestCase):
         red += ["net::Timer t; t.halt<%s>(1);" % a for a in
                 ("'>', int", "int, ','", "decltype(&t)", "decltype((&t)->stop(1))", "unsigned, -1", "int, !true",
                  "net::Cfg&&", "net::Cfg**, int", "int net::Cfg::*", "const char* const", "int, (net::N >= 2)", "int, 1 + 2", "::net::Cfg")]
+        # A template argument with an operator but no operand is a real syntax error, though inside the <...>.
+        broken += ["net::Timer t; t.halt<%s>(1);" % a for a in
+                   ("1 +", "1 -", "1 *", "1 /", "1 &&", "1 ||", "1 ==", "+", "/ 2", "== 2", "net::", "(1 +)", "(1 +), int",
+                    "1 +, int", "int, 1 +", "int +", "net::Cfg +", "'a' *", "1 /* one */ +", "int;")]
         env = dict(os.environ, LC_ALL="C")
         with tempfile.TemporaryDirectory() as d:
             for expected, bodies in (("yes", red), ("build-error", broken)):

@@ -61,6 +61,8 @@ NOT_CODE = re.compile(
     r"(?P<number>(?<!\w)\d(?:'?\w)*)"  # 1'000 is no character literal
     r"|(?P<comment>/\*.*?\*/|//.*)"
     r"|R\"(?P<end>[^()\\ ]*)\(.*?\)(?P=end)\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+# An operator without its operand, in front of a closing bracket or behind an opening one. int*, int& and int&& are types.
+DANGLING = re.compile(r"(?:[+/%|^=!~?:]|-(?!>)|(?<!\w)\d[\w']*\s*[*&]+)\s*(?=[,>)\]]|$)|(?:^|[(,\[])\s*[/%|^=?]")
 MESSAGE_START = re.compile(r"\berror: |(?=\bundefined reference to )")
 OTHER_PROBLEM = re.compile(
     r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
@@ -229,10 +231,12 @@ def list_end(source, start):
 
 
 def template_call(source, start):
-    """(index of '<', index of '>', index of '(') of the call `name<...>(` whose name is at START, or None."""
+    """(index of '<', index of '>', index of '(') of the call `name<...>(` whose name is at START, or None.
+
+    Also None when the template arguments have a syntax error of their own, as in `stop<1 +>(1)`."""
     m = re.compile(r"\w+\s*<").match(source, start)
     close = list_end(source, m.end() - 1) if m else None
-    if close is None:
+    if close is None or ";" in source[m.end():close] or DANGLING.search(source[m.end():close]):
         return None
     paren = re.compile(r"\s*\(").match(source, close + 1)
     return (m.end() - 1, close, paren.end() - 1) if paren else None
