@@ -10,6 +10,7 @@ Compares the spec folder (00-task.md spec_dir, default specs/) with the copy tak
     - NET-002 (removed): text  (a removed criterion stays in the file; its ID is never used again)
 
 Tests point at criteria with a comment such as  /* spec: NET-003 */  or  // spec: NET-003, NET-004 .
+Tests are the files snapshot_tests.py locks, so build outputs and other files git ignores are not read.
 Writes .tdd/<run>/spec-trace.md and prints JSON with:
 
     added, changed, removed        IDs by what this run did to the spec
@@ -27,6 +28,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import snapshot_tests  # noqa: E402
 import tddlib  # noqa: E402
 
 ID = r"[A-Z][A-Z0-9]*-\d+"
@@ -54,9 +56,8 @@ def read_criteria(folder):
 
 def test_refs(root, run):
     refs = []
-    for rel in tddlib.walk_files(root):
-        if not rel or not tddlib.is_test_file(rel, run):
-            continue
+    # The files snapshot_tests.py locks: a test pattern also matches what a build leaves under build/test/.
+    for rel in snapshot_tests.test_files(root, run):
         try:
             with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
                 for n, line in enumerate(f, 1):
