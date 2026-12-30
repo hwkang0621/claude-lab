@@ -8,7 +8,9 @@ and for the file writes it can see in a Bash command (redirections, sed -i, tee,
 - test files are locked for the implementer agent, and for the main session in the implement, green and fix
   phases (single and reviewed mode implement in the main session);
 - the designer writes only under the spec folder and its 01-design.md, and no test files;
-- under .tdd/, an agent writes only its own hand-off document (01-design.md, 03-tests.md, 04-impl.md).
+- under .tdd/, an agent writes only its own hand-off document (01-design.md, 03-tests.md, 04-impl.md);
+- while a spec change waits for the user (spec_confirm.py), nobody writes test files, and spec-agreed/ is the
+  answer hook's alone.
 
 A refused call exits 2 with the reason on stderr, which Claude Code shows to the agent. Bash cannot be fully
 checked this way; snapshot_tests.py verify is the last line of defence after every round.
@@ -18,6 +20,7 @@ import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import spec_confirm  # noqa: E402
 import tddlib  # noqa: E402
 
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -28,6 +31,9 @@ REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
 
 TEST_LOCKED = ("Test files are locked in this step: {path} was written by the test step and checked red. "
                "Change the source, not the tests. If you think a test is wrong, explain why in 04-impl.md and stop.")
+SPEC_WAITS = ("The user has not confirmed the spec change yet, so {path} cannot be written. The main session goes on "
+              "with spec_confirm.py show.")
+ANSWER_ONLY = "Only the user's answer to the spec question changes what counts as confirmed. Ask with AskUserQuestion."
 
 
 def check(rel, role, phase, run, spec_dir, via_bash):
@@ -53,6 +59,18 @@ def check(rel, role, phase, run, spec_dir, via_bash):
             return ("blocked_other_edits",
                     "During design, write only spec files under %s/ and 01-design.md. The fix itself is the "
                     "implementer's step." % spec_dir.rstrip("/"))
+    return None
+
+
+def check_confirm(rel, root, run):
+    """The same, for a run that asks the user to confirm a spec change."""
+    if rel is None or not spec_confirm.enabled(run):
+        return None
+    agreed = tddlib.rel_to_root(os.path.join(run, spec_confirm.AGREED), root)
+    if rel == agreed or rel.startswith(agreed + "/"):
+        return ("blocked_other_edits", ANSWER_ONLY)
+    if tddlib.is_test_file(rel, run) and spec_confirm.waiting(root, run):
+        return ("blocked_other_edits", SPEC_WAITS.format(path=rel))
     return None
 
 
@@ -142,6 +160,12 @@ def bash_targets(command, root):
     return targets
 
 
+def refuse(run, counter, msg):
+    tddlib.bump(run, counter)
+    sys.stderr.write(msg + "\n")
+    return 2
+
+
 def main():
     data = tddlib.read_hook_input(sys.stdin)
     if not data:
@@ -169,13 +193,13 @@ def main():
         via_bash = True
     else:
         return 0
+    if via_bash and "spec_answer.py" in str(tin.get("command")) and spec_confirm.enabled(run):
+        return refuse(run, "blocked_other_edits", ANSWER_ONLY)
     for path in paths:
-        refused = check(tddlib.rel_to_root(path, root), role, phase, run, spec_dir, via_bash)
+        rel = tddlib.rel_to_root(path, root)
+        refused = check_confirm(rel, root, run) or check(rel, role, phase, run, spec_dir, via_bash)
         if refused:
-            counter, msg = refused
-            tddlib.bump(run, counter)
-            sys.stderr.write(msg + "\n")
-            return 2
+            return refuse(run, *refused)
     return 0
 
 

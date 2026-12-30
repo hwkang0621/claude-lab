@@ -5,6 +5,7 @@ Run state lives in the work folder:
     .tdd/current            id of the active run
     .tdd/mode               optional default mode for new runs (single, reviewed, subagent, locked, lean)
     .tdd/second-reviewer    optional opencode model that also reviews in reviewed mode (see second_review.py)
+    .tdd/confirm-spec       optional: `on` stops a run that changed the spec until the user confirms (spec_confirm.py)
     .tdd/<run-id>/phase     current step; hooks do nothing when it is done or blocked
     .tdd/<run-id>/NN-*.md   hand-off documents with a YAML front matter (see skills/tdd-pipeline/handoff.md)
 

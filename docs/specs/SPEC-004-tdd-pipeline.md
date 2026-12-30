@@ -1,7 +1,7 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.4.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md). 5번 구성과 Opus 설계 agent는 재지 않음)
-- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델)
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.5.0, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`
 
@@ -139,6 +139,8 @@ plugins/tdd-pipeline/
   scripts/spec_trace.py
   scripts/snapshot_tests.py
   scripts/guard_tests.py
+  scripts/spec_confirm.py       # 확인할 spec 변경 보여 주기
+  scripts/spec_answer.py        # 질문 창의 답을 기록하는 hook
   tests/test_*.py
   cases/                        # 실제로 돌려 보는 케이스와 숨은 테스트(3단계)
 ```
@@ -497,6 +499,32 @@ SPEC-003에서 subagent 토큰은 trace에 빠질 수 있다고 적었어요. 1�
 이 실행에서 찾아 고친 것 두 가지예요. 고친 뒤 진짜 모델로 다시 돌리지는 않았어요.
 - **합치기 전에 고치기 시작함:** 주 세션이 Claude 리뷰만 보고 먼저 고쳤어요. 이제 합친 목록이 없으면 `state.py phase`가 다음 단계로 넘어가기를 거절해요.
 - **끝난 뒤 헛기다림:** 일은 5분쯤에 끝났는데, 주 세션이 리뷰어를 뒤에서 돌리며 20분 뒤 알림을 걸어 두어 실행이 22분 걸렸어요. agent는 앞에서 부르고 알림은 걸지 말라고 skill에 적었어요. 이것은 지시문이라 코드로 막히지는 않아요.
+
+## spec이 바뀌면 확인받기(2026-12-30, tdd-pipeline 0.5.0)
+[ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md)의 선택지예요. 켜면 spec이 바뀐 실행만 테스트를 쓰기 전에 멈추고, 바뀐 기준을 보여 준 뒤 사용자의 확인을 받아요. 기본은 꺼짐이고, 끄면 전과 똑같아요.
+
+**켜는 법:** 프로젝트의 `.tdd/confirm-spec`에 `on`을 적거나 요청에서 말해요(`state.py start --confirm-spec on`). `off`는 한 번만 끌 때 써요. `on`과 `off`가 아닌 값은 꺼짐으로 읽지 않고 시작할 때 오류로 알려요. `subagent` 모드에서는 쓰지 않아요.
+
+**순서:** `spec_trace.py` 다음, `tests` 단계 앞이에요. `locked`에서는 설계 리뷰를 통과한 spec을 보여 줘요.
+1. `spec_confirm.py show`가 사용자가 아직 확인하지 않은 변경과 그 내용의 코드를 내요. 변경이 없으면 `not needed`이고 그대로 이어 가요.
+2. Claude가 바뀐 기준을 보여 주고 질문 창으로 물어요. 답은 확인, 고치기, 멈추기예요.
+3. PostToolUse hook `spec_answer.py`가 답을 봐요. 질문에 지금 내용의 코드가 있고 답이 `Confirm`이나 `확인`일 때만 그 spec을 `spec-agreed/`에 복사해요.
+
+**무엇을 변경으로 보나:** `spec-agreed/`(사용자가 마지막으로 확인한 spec, 처음에는 시작할 때의 spec)와 지금 spec 폴더를 비교해요. 띄어쓰기, 빈 줄, 기준의 순서는 변경이 아니에요. 기준이 아닌 줄도 봐요. 기준이 두 줄로 이어지면 `spec_trace.py`는 첫 줄만 읽기 때문이에요.
+
+**지키는 것**
+| 걱정 | 막는 방법 |
+|---|---|
+| 확인 전에 테스트를 씀 | `state.py phase`가 설계 다음 단계를, `finish`가 정상 마무리를 거절하고, hook이 테스트 파일 쓰기를 막아요 |
+| Claude가 대신 확인함 | 확인하는 명령이 없어요. `spec-agreed/` 쓰기와 `spec_answer.py`를 직접 부르는 명령은 hook이 막아요 |
+| 답이 없는데 확인으로 읽음 | 직접 쓴 답, 닫은 질문, 시간이 지나 저절로 넘어간 질문(`askUserQuestionTimeout`)은 모두 "아직"이에요 |
+| 보여 준 뒤 spec이 또 바뀜 | 코드가 달라져서 그 답은 세지 않아요 |
+| 무인 실행이 멈춰 있거나 그냥 지나감 | `claude -p`에는 질문 창이 없어요. 단계가 거절되고 skill이 `blocked`로 끝내요 |
+| 확인 없이 끝난 spec이 다음 실행의 출발점이 됨 | 확인을 켠 다음 실행이 `spec_waiting_from`으로 알리고 그 변경을 다시 물어요. 정상으로 끝난 실행 뒤에 사용자가 직접 고친 spec은 묻지 않아요 |
+
+`TDD RESULT` 줄에는 켠 실행만 `spec_confirm=confirmed`, `unchanged`, `waiting` 가운데 하나가 붙어요.
+
+**확인:** 단위 테스트(`test_spec_confirm.py`)와, 진짜 Claude Code 2.1.358에 정해 둔 답만 내는 가짜 API를 붙인 시험이에요. 화면에서 확인, 멈추기, 직접 쓴 답, Esc, 60초 뒤 저절로 넘어감과 `claude -p`를 한 번씩 봤고, 확인만 다음 단계로 갔어요. 진짜 모델이 skill의 지시대로 묻는지는 아직 돌려 보지 않았어요.
 
 ## 2차 전에 고친 것(2026-12-22, tdd-pipeline 0.1.2)
 4단계 1차(PR #37)에서 숨은 테스트는 통과했는데 4번 구성이 blocked로 끝난 두 번과, 3번 구성의 red가 남지 않던 것을 고쳤어요(2026-12-22 사용자가 "먼저 고치기").

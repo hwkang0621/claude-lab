@@ -2,6 +2,7 @@
 """Run state for the tdd-pipeline skill. Python 3 standard library only.
 
     state.py start --goal TEXT|- [--mode M] [--build CMD] [--test CMD] [--spec-dir DIR] [--second-reviewer MODEL|none]
+                   [--confirm-spec on|off]
     state.py phase NAME
     state.py status            front matter of every hand-off document, as JSON (no bodies)
     state.py diff              write .tdd/<run>/diff.patch for the reviewer; after the review, write
@@ -21,6 +22,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import second_review  # noqa: E402
 import snapshot_tests  # noqa: E402
+import spec_confirm  # noqa: E402
 import tddlib  # noqa: E402
 
 PHASES = ("design", "design-review", "tests", "red", "implement", "green", "review", "fix", "done", "blocked")
@@ -86,6 +88,29 @@ def pick_second_reviewer(args, root, mode):
     return model or None
 
 
+def pick_confirm_spec(args, root, mode):
+    """Whether this run stops for the user when it changed the spec (--confirm-spec, else .tdd/confirm-spec)."""
+    if mode == "subagent":
+        if args.confirm_spec == "on":
+            fail("--confirm-spec does not work in subagent mode")
+        return False
+    value = args.confirm_spec
+    if not value:
+        try:
+            with open(os.path.join(tddlib.tdd_root(root), "confirm-spec"), encoding="utf-8") as f:
+                value = f.read().strip()
+        except OSError:
+            value = "off"
+    if value not in ("on", "off"):
+        fail(".tdd/confirm-spec must be on or off, not %r" % value)
+    return value == "on"
+
+
+def refuse_unconfirmed(root, run):
+    if spec_confirm.waiting(root, run):
+        fail("the user has not confirmed the spec change yet; go on with spec_confirm.py show")
+
+
 def cmd_start(args, root):
     goal = sys.stdin.read() if args.goal == "-" else args.goal
     goal = goal.strip()
@@ -102,6 +127,8 @@ def cmd_start(args, root):
     if mode not in tddlib.MODES:
         fail("unknown mode %r; use one of %s" % (mode, ", ".join(tddlib.MODES)))
     second = pick_second_reviewer(args, root, mode)
+    confirm = pick_confirm_spec(args, root, mode)
+    previous = tddlib.current_run(root)
     base = tddlib.tdd_root(root)
     os.makedirs(base, exist_ok=True)
     run_id = new_run_id(base)
@@ -114,6 +141,8 @@ def cmd_start(args, root):
         front["test_command"] = args.test
     if second:
         front["second_reviewer"] = second
+    if confirm:
+        front["confirm_spec"] = True
     body = "## Request\n\n" + goal + "\n"
     tddlib.write_doc(os.path.join(run, "00-task.md"), front, body)
     spec_src = os.path.join(root, args.spec_dir)
@@ -121,6 +150,7 @@ def cmd_start(args, root):
         shutil.copytree(spec_src, os.path.join(run, "spec-base"))
     else:
         os.makedirs(os.path.join(run, "spec-base"))
+    left_open = spec_confirm.begin(root, run, previous) if confirm else None
     tddlib.write_phase(run, "design")
     with open(os.path.join(base, "current"), "w", encoding="utf-8") as f:
         f.write(run_id + "\n")
@@ -128,6 +158,10 @@ def cmd_start(args, root):
     out = {"run_dir": tddlib.rel_to_root(run, root), "run_id": run_id, "mode": mode}
     if second:
         out["second_reviewer"] = second
+    if confirm:
+        out["confirm_spec"] = True
+    if left_open:
+        out["spec_waiting_from"] = left_open
     print(json.dumps(out))
 
 
@@ -139,6 +173,8 @@ def cmd_phase(args, root):
             and tddlib.second_reviewer(run) and not os.path.exists(os.path.join(run, "06-code-review.md"))):
         fail("06-code-review.md is not there yet: the two reviews must be one list before anything changes; "
              "go on with second_review.py wait")
+    if args.name not in ("design", "design-review", "blocked"):
+        refuse_unconfirmed(root, run)
     tddlib.write_phase(run, args.name)
     print(json.dumps({"phase": args.name}))
 
@@ -150,10 +186,13 @@ def cmd_status(args, root):
         path = os.path.join(run, name)
         if os.path.exists(path):
             docs[name] = tddlib.read_doc(path)
-    print(json.dumps({"run_dir": tddlib.rel_to_root(run, root), "phase": tddlib.read_phase(run),
-                      "mode": tddlib.run_mode(run), "counters": tddlib.load_counters(run), "docs": docs,
-                      "problems": command_problems(docs)},
-                     ensure_ascii=False))
+    out = {"run_dir": tddlib.rel_to_root(run, root), "phase": tddlib.read_phase(run),
+           "mode": tddlib.run_mode(run), "counters": tddlib.load_counters(run), "docs": docs,
+           "problems": command_problems(docs)}
+    confirm = spec_confirm.state(root, run)
+    if confirm:
+        out["spec_confirm"] = confirm
+    print(json.dumps(out, ensure_ascii=False))
 
 
 COMMAND_KEYS = (("01-design.md", "build_command"), ("01-design.md", "test_command"),
@@ -201,7 +240,7 @@ def cmd_diff(args, root):
                       "lines": patch.count("\n"), "new_files": len(others)}))
 
 
-def report_line(run):
+def report_line(root, run):
     tests = tddlib.read_doc(os.path.join(run, "03-tests.md"))
     result = tddlib.read_doc(os.path.join(run, "05-test-result.md"))
     check = tddlib.read_doc(os.path.join(run, "05-test-check.md"))
@@ -218,18 +257,24 @@ def report_line(run):
     if tddlib.second_reviewer(run):
         second = "n/a" if not review else "failed" if review.get("second_review") else "ok"
         line += " second_review=" + second
+    confirm = spec_confirm.state(root, run)
+    if confirm:
+        line += " spec_confirm=" + confirm
     return line
 
 
 def cmd_finish(args, root):
     run = need_run(root)
     if args.blocked:
+        if spec_confirm.waiting(root, run):
+            tddlib.bump(run, spec_confirm.LEFT_OPEN)
         tddlib.write_phase(run, "blocked")
         with open(os.path.join(run, "blocked.md"), "w", encoding="utf-8") as f:
             f.write(args.blocked.strip() + "\n")
     else:
+        refuse_unconfirmed(root, run)
         tddlib.write_phase(run, "done")
-    print(report_line(run))
+    print(report_line(root, run))
 
 
 def main(argv=None):
@@ -243,6 +288,7 @@ def main(argv=None):
     s.add_argument("--test")
     s.add_argument("--spec-dir", default="specs")
     s.add_argument("--second-reviewer", metavar="MODEL", help="opencode model that also reviews, or none")
+    s.add_argument("--confirm-spec", choices=("on", "off"), help="stop for the user when the run changed the spec")
     s = sub.add_parser("phase")
     s.add_argument("name")
     sub.add_parser("status")

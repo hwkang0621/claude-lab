@@ -15,7 +15,8 @@ Ask for a fix test-first ("fix this with the tdd-pipeline", "TDD로 고쳐 줘")
 One session does each step in order; the scripts and hooks keep it honest.
 
 1. Find the cause, update the criteria in `specs/<feature>.md` and write `01-design.md`.
-2. `spec_trace.py` lists tests tied to changed criteria and criteria without tests.
+2. `spec_trace.py` lists tests tied to changed criteria and criteria without tests. If you asked for it, the run stops
+   here until you confirm the changed criteria (see below).
 3. Write tests marked `/* spec: ID */`; `run_tests.py red` checks they fail on the current code.
 4. `snapshot_tests.py` locks the tests. Change the source; a PreToolUse hook refuses test edits, and test files
    changed anyway are put back from the snapshot and the round fails.
@@ -98,6 +99,32 @@ caught and dropped both false ones. Letting the two models talk first gave the s
 ([ADR 0018](../../docs/adr/0018-other-model-review-option.md)). The numbers are small and from one model, so
 measure the model you use before you rely on it.
 
+## Confirm the spec before the tests
+
+By default the run writes and locks tests for the criteria it just wrote, so a misread request ends up in the spec
+and in the tests. With this option a run that changed the spec stops first, shows you the changed criteria and goes on
+only when you confirm. Off unless you turn it on:
+
+```
+mkdir -p .tdd
+echo on > .tdd/confirm-spec
+```
+
+or say it in the request ("show me the spec first"). `--confirm-spec off` leaves it out for one run. It works in every
+mode but `subagent`.
+
+- **What you see:** the added, changed and removed criteria word for word, then a question with `Confirm`, `Change`
+  and `Stop`. You can also type what to change; you are asked again about the corrected text.
+- **When it does not stop:** the spec is as it was, apart from spaces and the order of criteria.
+- **What counts as a yes:** only `Confirm` (or `확인`) on that question. A hook records it; until then the scripts
+  refuse the next steps and the test files. Typed words, a closed question and one that timed out are no yes.
+- **Later changes** to the spec in the same run are asked about in the same way.
+- **Unattended runs** (`claude -p`) have nobody to ask and end as `blocked`. The changed spec stays in the project,
+  and the next run with the option on asks about it.
+
+The stop catches mistakes; it is not a sandbox. A Bash command that runs another program can still write under
+`.tdd/`. Why it works this way: [ADR 0023](../../docs/adr/0023-tdd-pipeline-confirm-spec.md).
+
 ## Requirements
 
 - Python 3 (standard library only) on PATH as `python3`, `python` or `py -3`; the hooks start it through
@@ -110,8 +137,9 @@ measure the model you use before you rely on it.
 
 All in `scripts/`, run with `python3 -I`: `state.py` (run state, phase, diff, report), `run_tests.py`
 (red and green checks), `snapshot_tests.py` (lock and restore tests), `spec_trace.py` (criteria to tests),
-`second_review.py` (the review by another model), `guard_tests.py` (PreToolUse hook), `subagent_stop.py`
-(SubagentStop hook). Unit tests:
+`second_review.py` (the review by another model), `spec_confirm.py` (the spec change that waits for you),
+`guard_tests.py` (PreToolUse hook), `spec_answer.py` (PostToolUse hook), `subagent_stop.py` (SubagentStop hook). Unit
+tests:
 `python3 -I tests/test_<name>.py` (CI runs them in `validate.yml`).
 
 ## Cases
