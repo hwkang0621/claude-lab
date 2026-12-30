@@ -1,6 +1,6 @@
 # SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지
 
-- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.0, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
+- 상태: 구현됨 (PR #32 병합으로 확정, 1~5단계 끝. tdd-pipeline 0.6.1, 결정은 [ADR 0012](../adr/0012-tdd-pipeline-measurement-results.md), [ADR 0013](../adr/0013-tdd-pipeline-final-review.md), [ADR 0021](../adr/0021-tdd-pipeline-opus-design-agents.md), [ADR 0023](../adr/0023-tdd-pipeline-confirm-spec.md). 5번 구성과 Opus 설계 agent는 재지 않음)
 - 날짜: 2026-12-21, 고침 2026-12-22(4단계 결과와 구성 6), 2026-12-27(설계 agent 둘의 모델), 2026-12-30(spec 확인 단계, 실제 프로젝트에 써 보고 고친 것)
 - 승인: 2026-12-21 사용자가 초안 작성을 골랐고("SPEC-004 초안 시작"), 같은 날 비교 구성 다섯 개와 spec 관리를 spec에 넣으라고 했고("SPEC에도 반영하고"), 남은 결정 여섯 가지를 Claude 추천대로 정했어요("추천대로").
 - 관련: [SPEC-003](SPEC-003-plugin-ablation.md), [ADR 0003](../adr/0003-read-only-review-vs-script-plugins.md), [ADR 0004](../adr/0004-plugin-eval-policy.md), [ADR 0005](../adr/0005-repo-placement-rag-orchestration.md), [ADR 0010](../adr/0010-plugin-ablation-results.md), [ADR 0011](../adr/0011-tdd-pipeline-one-plugin.md), `plugins/tdd-pipeline`

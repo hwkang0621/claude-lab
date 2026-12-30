@@ -119,6 +119,16 @@ class ClassifyCppTest(unittest.TestCase):
                 with self.subTest(out=out, name=name):
                     self.assertEqual(run_tests.classify_red(out, [name]), "yes")
 
+    def test_template_method_name_strips_template_args(self):
+        for name in ("Box<int>::stopAll", "void net::Box<int, char>::stopAll<int>(int)",
+                     "void net::Box<std::pair<int, int>>::stopAll<int>(int)"):
+            with self.subTest(name=name):
+                self.assertEqual(run_tests.bare_name(name), "stopAll")
+        out = "t.cc:(.text+0x23): undefined reference to `void net::Box<int, char>::stopAll<int>(int)'"
+        self.assertEqual(run_tests.classify_red(out, ["void net::Box<int, char>::stopAll<int>(int)"]), "yes")
+        other = "t.cc:3:5: error: 'class net::Box<int>' has no member named 'int'"
+        self.assertEqual(run_tests.classify_red(other, ["Box<int>::stopAll<int>"]), "build-error")
+
     def test_missing_method_that_is_not_new_is_a_build_error(self):
         for out in self.MISSING:
             with self.subTest(out=out):

@@ -148,8 +148,14 @@ def failed_names(out):
 
 
 def bare_name(function):
-    """'int net::Timer::stop(int)' -> 'stop': compilers name a missing method without its class."""
-    words = re.findall(r"\w+", function.split("(")[0])
+    """'int net::Box<int>::put<int>(int)' -> 'put': compilers name a missing method without class or template args."""
+    head = function.split("(")[0]
+    while True:
+        stripped = re.sub(r"<[^<>]*>", "", head)
+        if stripped == head:
+            break
+        head = stripped
+    words = re.findall(r"\w+", head)
     return words[-1] if words else function
 
 
