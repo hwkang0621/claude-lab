@@ -112,11 +112,13 @@ def pick_confirm_spec(args, root, mode):
 def pick_spec_dir(args, root):
     """The spec folder of this run. Not one that holds .tdd/: the run copies its spec there, into itself, and with the
     project folder as the spec every source file would be spec."""
-    spec = os.path.realpath(os.path.join(root, args.spec_dir))
+    spec_path = os.path.join(root, args.spec_dir)
+    spec = os.path.realpath(spec_path)
     state = os.path.realpath(tddlib.tdd_root(root))
     if state == spec or state.startswith(spec.rstrip(os.sep) + os.sep):
         fail("--spec-dir %s holds .tdd/ itself; name a folder with only the spec files, such as specs" % args.spec_dir)
-    return args.spec_dir
+    # The hooks compare it with paths written this way; a folder outside the project stays as given.
+    return tddlib.rel_to_root(spec_path, root) or args.spec_dir
 
 
 def pattern_problem(root, pattern):
