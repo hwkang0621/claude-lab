@@ -46,5 +46,6 @@
 - [0019 설계 단계에도 두 모델의 대화는 넣지 않는다](adr/0019-no-agent-talk-in-design.md) (채택)
 - [0020 네트워크 설정의 전후를 비교하는 도구는 만들지 않고, `CLAUDE.md` 한 줄로 직접 확인하게 한다](adr/0020-no-net-diff-tool.md) (채택)
 - [0021 tdd-pipeline의 설계 agent와 설계 리뷰 agent는 opus로 돌린다](adr/0021-tdd-pipeline-opus-design-agents.md) (채택)
+- [0022 c-tooling은 방금 고친 줄만 clang-format으로 정리한다](adr/0022-c-tooling-format-changed-lines.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
