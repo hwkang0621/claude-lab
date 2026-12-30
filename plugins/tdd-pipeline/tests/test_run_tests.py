@@ -277,8 +277,17 @@ class ClassifyCppTest(unittest.TestCase):
             "net::Timer t; EXPECT_TRUE(t.halt<int>(1)) int y;",
             "net::Timer t; EXPECT_TRUE(t.halt<int>(1)); EXPECT_TRUE(+);",
             "net::Timer t; t.halt<int>(1); int y = (*)(1);",
+            "const char *s = \"\"; net::Timer t; EXPECT_TRUE(s[0] == ')' && t.halt<int>(1)); EXPECT_TRUE(());",
             "net::Timer t; CHECK(t.halt<int>(1));",                 # g++ loses its place up to the end of the macro
         ]
+        # Brackets in a literal or a comment close nothing.
+        red += ["const char *s = \"\"; net::Timer t; EXPECT_TRUE(%s && t.halt<%s>(1));" % (condition, a)
+                for a in ("int", "net::Cfg") for condition in
+                ("s[0] == ')'", "s[0] == '\\''", "s[0] == L'('", "s == \")\"", "s == \"\\\")\"", "s == R\"x())\")x\"",
+                 "1'000 && s[0] == ')'", "s /* :) */")]
+        red += ["net::Timer t; t.halt<%s>(1);" % a for a in
+                ("'>', int", "int, ','", "decltype(&t)", "decltype((&t)->stop(1))", "unsigned, -1", "int, !true",
+                 "net::Cfg&&", "net::Cfg**, int", "int net::Cfg::*", "const char* const", "int, (net::N >= 2)", "int, 1 + 2", "::net::Cfg")]
         env = dict(os.environ, LC_ALL="C")
         with tempfile.TemporaryDirectory() as d:
             for expected, bodies in (("yes", red), ("build-error", broken)):

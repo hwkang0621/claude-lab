@@ -57,6 +57,10 @@ SOURCE_AT = re.compile(r"^\s*(\d+) \| (.*)")  # g++ 9 and later print the source
 MACRO_AT = re.compile(r"^(.+?):(\d+):(\d+): note: in expansion of macro ")
 FOLLOW_UP = re.compile(r"expected |qualified-id in declaration before ")
 MACRO_FOLLOW_UP = "expected primary-expression before '(' token"
+NOT_CODE = re.compile(
+    r"(?P<number>(?<!\w)\d(?:'?\w)*)"  # 1'000 is no character literal
+    r"|(?P<comment>/\*.*?\*/|//.*)"
+    r"|R\"(?P<end>[^()\\ ]*)\(.*?\)(?P=end)\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
 MESSAGE_START = re.compile(r"\berror: |(?=\bundefined reference to )")
 OTHER_PROBLEM = re.compile(
     r"(^\s*g?make(?:\[\d+\])?: \*\*\*|\[tdd-pipeline\] timed out\b"
@@ -195,6 +199,13 @@ def text_index(source, column, width):
     return len(source) if left == 0 else None
 
 
+def code_only(source):
+    """SOURCE with every literal as zeros and every comment as spaces: same length, no brackets that close nothing."""
+    def blank(m):
+        return m.group() if m.group("number") else (" " if m.group("comment") else "0") * len(m.group())
+    return NOT_CODE.sub(blank, source)
+
+
 def list_end(source, start):
     """The index of the bracket that closes the <...> or (...) at START, or None: not closed, or an empty argument.
 
@@ -221,26 +232,30 @@ def template_call(source, start):
     """(index of '<', index of '>', index of '(') of the call `name<...>(` whose name is at START, or None."""
     m = re.compile(r"\w+\s*<").match(source, start)
     close = list_end(source, m.end() - 1) if m else None
-    paren = re.compile(r"\s*\(").match(source, close + 1) if close is not None else None
+    if close is None:
+        return None
+    paren = re.compile(r"\s*\(").match(source, close + 1)
     return (m.end() - 1, close, paren.end() - 1) if paren else None
 
 
 def missing_calls(lines, functions):
-    """{(path, line): [(source, start, (<, >, paren), width)]} for each error in LINES about a template call to one of
-    FUNCTIONS. START is the index of the name in the source line that g++ prints below the error."""
+    """{(path, line): [(source, code, start, (<, >, paren), width)]} for each error in LINES about a template call to
+    one of FUNCTIONS. START is the index of the name in the source line that g++ prints below the error; CODE is that
+    line without literals and comments."""
     calls = {}
     for line, below in zip(lines, lines[1:]):
         at, shown = ERROR_AT.match(line), SOURCE_AT.match(below)
         if not at or not shown or shown.group(1) != at.group(2) or not names_any(line, functions):
             continue
         source = shown.group(2)
+        code = code_only(source)
         # Columns are screen columns since g++ 11 and bytes before. The wrong width does not end up on the name.
-        for width in (screen_width, byte_width):
+        for width in (byte_width,) if source.isascii() else (screen_width, byte_width):
             start = text_index(source, int(at.group(3)), width)
-            name = re.compile(r"\w+").match(source, start) if start is not None else None
-            call = template_call(source, start) if name and name.group() in functions else None
+            name = re.compile(r"\w+").match(code, start) if start is not None else None
+            call = template_call(code, start) if name and name.group() in functions else None
             if call:
-                calls.setdefault(at.group(1, 2), []).append((source, start, call, width))
+                calls.setdefault(at.group(1, 2), []).append((source, code, start, call, width))
     return calls
 
 
@@ -261,16 +276,16 @@ def follow_up_errors(lines, functions):
         place = at or MACRO_AT.match(line)
         if not place:
             continue
-        for source, start, (opening, closing, paren), width in calls.get(place.group(1, 2), ()):
+        for source, code, start, (opening, closing, paren), width in calls.get(place.group(1, 2), ()):
             index = text_index(source, int(place.group(3)), width)
             if index is None:
                 continue
             if at and FOLLOW_UP.match(at.group(4)) and (
                     opening < index <= closing
-                    or index > paren and source[index:index + 1] == ")" and not source[paren + 1:index].strip()):
+                    or index > paren and code[index:index + 1] == ")" and not code[paren + 1:index].strip()):
                 found.add(i)
-            macro = re.compile(r"\w+\s*\(").match(source, index)
-            if owner is not None and macro and macro.end() <= start < (list_end(source, macro.end() - 1) or 0):
+            macro = re.compile(r"\w+\s*\(").match(code, index)
+            if owner is not None and macro and macro.end() <= start < (list_end(code, macro.end() - 1) or 0):
                 found.add(owner)
     return found
 
