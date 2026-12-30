@@ -3,6 +3,7 @@
 Run from the repository root:  python3 -I plugins/c-tooling/tests/test_hooks.py
 Windows paths are simulated with a stand-in `cygpath` on PATH that maps Z:\\... into a temp folder, and
 cppcheck with a stand-in that reports one finding, so the tests run on any Linux or macOS machine.
+Which lines get formatted is tested with the real clang-format, and skipped where it isn't installed.
 """
 import json
 import os
@@ -17,6 +18,7 @@ SCRIPTS = os.path.join(HERE, "..", "scripts")
 BASH = shutil.which("bash")
 HAVE_JQ = shutil.which("jq") is not None
 HAVE_GIT = shutil.which("git") is not None
+HAVE_CLANG_FORMAT = shutil.which("clang-format") is not None
 
 
 def _write_exe(path, body):
@@ -69,7 +71,8 @@ class FormatHookWindowsPathTest(unittest.TestCase):
 
     def test_backslash_path_finds_style_beside_the_file(self):
         # The hook runs from a folder without .clang-format; the style file is two levels above the file.
-        proc = self.sb.run("format.sh", {"tool_input": {"file_path": "Z:\\proj\\sub\\a.c"}}, self.elsewhere)
+        proc = self.sb.run("format.sh", {"tool_input": {"file_path": "Z:\\proj\\sub\\a.c"},
+                                           "tool_response": {"type": "create", "structuredPatch": []}}, self.elsewhere)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         with open(self.src) as fh:
             self.assertIn("    return 0;", fh.read())
@@ -77,10 +80,90 @@ class FormatHookWindowsPathTest(unittest.TestCase):
         self.assertIn("Z:\\proj\\sub\\a.c", out["hookSpecificOutput"]["additionalContext"])
 
     def test_posix_path_unchanged(self):
-        proc = self.sb.run("format.sh", {"tool_input": {"file_path": self.src}}, self.elsewhere)
+        proc = self.sb.run("format.sh", {"tool_input": {"file_path": self.src},
+                                           "tool_response": {"type": "create", "structuredPatch": []}}, self.elsewhere)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         with open(self.src) as fh:
             self.assertIn("    return 0;", fh.read())
+
+
+def _hunk(new_start, *lines):
+    """One structuredPatch hunk as Claude Code sends it in tool_response (old* fields are not used by the hook)."""
+    return {"oldStart": new_start, "oldLines": 0, "newStart": new_start,
+            "newLines": sum(1 for line in lines if line[0] in " +"), "lines": list(lines)}
+
+
+@unittest.skipUnless(BASH and HAVE_JQ and HAVE_CLANG_FORMAT, "needs bash, jq and clang-format")
+class FormatChangedLinesTest(unittest.TestCase):
+    """Real clang-format; every line of the file is badly formatted, so any line it touches shows."""
+
+    LINES = ["int  a;", "int  b;", "int  c;", "int  d;", "int  e;", "int  f;", "int  g;", "int  h;"]
+
+    def setUp(self):
+        self.sb = Sandbox()
+        with open(os.path.join(self.sb.root, ".clang-format"), "w") as fh:
+            fh.write("BasedOnStyle: LLVM\n")
+        self.src = os.path.join(self.sb.root, "a.c")
+
+    def tearDown(self):
+        self.sb.close()
+
+    def hook(self, response, lines=None, eol="\n"):
+        """Write `lines`, run the hook on that file and return (lines afterwards, stdout)."""
+        with open(self.src, "w", newline="") as fh:
+            fh.write("".join(line + eol for line in (lines or self.LINES)))
+        payload = {"tool_input": {"file_path": self.src}}
+        if response is not None:
+            payload["tool_response"] = response
+        proc = self.sb.run("format.sh", payload, self.sb.root)
+        self.assertEqual((proc.returncode, proc.stderr), (0, b""))
+        with open(self.src, newline="") as fh:
+            text = fh.read()
+        self.assertTrue(text.endswith(eol))
+        return text.split(eol)[:-1], proc.stdout.decode()
+
+    def test_only_the_edited_lines_are_formatted(self):
+        after, out = self.hook({"structuredPatch": [_hunk(1, " int  a;", " int  b;", "-int  x;", "+int  c;", "+int  d;",
+                                                          " int  e;", " int  f;", " int  g;")]})
+        self.assertEqual(after, ["int  a;", "int  b;", "int c;", "int d;", "int  e;", "int  f;", "int  g;", "int  h;"])
+        self.assertIn(self.src, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_every_hunk_is_formatted(self):
+        after, _ = self.hook({"structuredPatch": [
+            _hunk(1, "-int  x;", "+int  a;", " int  b;", "-int  x;", "+int  c;", " int  d;"),
+            _hunk(6, " int  f;", " int  g;", "-int  x;", "+int  h;")]})
+        self.assertEqual(after, ["int a;", "int  b;", "int c;", "int  d;", "int  e;", "int  f;", "int  g;", "int h;"])
+
+    def test_new_file_is_formatted_whole(self):
+        after, _ = self.hook({"type": "create", "structuredPatch": []})
+        self.assertEqual(after, [line.replace("  ", " ") for line in self.LINES])
+
+    def test_edit_that_only_deletes_changes_nothing(self):
+        after, out = self.hook({"structuredPatch": [_hunk(1, " int  a;", "-int  x;", " int  b;", " int  c;")]})
+        self.assertEqual((after, out), (self.LINES, ""))
+
+    def test_nothing_is_formatted_when_the_changed_lines_are_unknown(self):
+        # No tool_response, an error text, an overwrite whose diff Claude Code skipped, a patch-less response.
+        for response in (None, "error", {"type": "update", "structuredPatch": []}, {"filePath": self.src}):
+            with self.subTest(response=response):
+                self.assertEqual(self.hook(response), (self.LINES, ""))
+
+    def test_missing_final_newline_marker_is_not_counted_as_a_line(self):
+        after, _ = self.hook({"structuredPatch": [_hunk(6, " int  f;", "-int  x;", "\\ No newline at end of file",
+                                                        "+int  g;", "+int  h;", "\\ No newline at end of file")]})
+        self.assertEqual(after, self.LINES[:6] + ["int g;", "int h;"])
+
+    def test_crlf_file_keeps_its_line_ends(self):
+        after, _ = self.hook({"structuredPatch": [_hunk(1, " int  a;", "-int  x;", "+int  b;", " int  c;")]}, eol="\r\n")
+        self.assertEqual(after, ["int  a;", "int b;"] + self.LINES[2:])
+
+    def test_jq_that_ends_lines_with_crlf(self):
+        # jq.exe on Windows writes \r\n.
+        _write_exe(os.path.join(self.sb.bin, "jq"),
+                   '"%s" "$@" | if [[ "$*" == *structuredPatch* ]]; then sed "s/$/\\r/"; else cat; fi\n'
+                   % shutil.which("jq"))
+        after, _ = self.hook({"structuredPatch": [_hunk(1, "-int  x;", "+int  a;", " int  b;", "+int  c;")]})
+        self.assertEqual(after, ["int a;", "int  b;", "int c;"] + self.LINES[3:])
 
 
 @unittest.skipUnless(BASH and HAVE_JQ and HAVE_GIT, "needs bash, jq and git")
