@@ -47,7 +47,7 @@ claude plugin eval .                            # 플러그인 없이 돌린 결
 - `evals.yml`: PR에서 바뀐 플러그인의 eval만 실행(워크플로만 바뀐 PR은 아무것도 돌리지 않으니 수동 실행으로 확인, 플러그인을 켠 쪽만, 케이스당 2회, 점수 0.75 미만이면 실패). Actions 탭에서 수동 실행하면 플러그인을 고르고 플러그인 없는 비교도 돌릴 수 있음. `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자 PR에서만 돌아감
 - `tdd-pipeline-run.yml`: `tdd-pipeline`이나 이 실행 스크립트가 바뀐 PR에서 숨은 테스트가 수정 전 커밋에서 실패하고 수정 뒤 통과하는지 확인(Claude 없이). Actions 탭에서 케이스와 구성을 골라 수동 실행하면 `claude -p`로 실제로 한 번 돌림. 실제 실행은 `CLAUDE_CODE_OAUTH_TOKEN` secret을 쓰고 소유자만 시작할 수 있음
 - `net-verify-test.yml`: `net-verify`가 바뀐 PR에서 network namespace 안에 진짜 `adbd`를 띄워 보드 대신 시험하고, Windows에서도 gate를 시험(Claude 없이)
-- `claude-review.yml`: Claude 구독 토큰으로 PR 리뷰, 코멘트의 `@claude` 응답. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
+- `claude-review.yml`: Claude 구독 토큰으로, PR에 `@claude 리뷰`라고 댓글을 달면 PR 전체를 리뷰하고 다른 `@claude` 댓글에는 답함. `CLAUDE_CODE_OAUTH_TOKEN` secret 필요(`claude setup-token`으로 생성)
 - `review-talk.yml`: SPEC-006 측정용(다른 모델 리뷰 비교·합치기). 수동 실행(`workflow_dispatch`)이나 PR 라벨로 시작하고 소유자만 돌릴 수 있으며 `CLAUDE_CODE_OAUTH_TOKEN` secret을 씀. 재료 artifact가 없어지는 2027-03-24까지 재측정용으로 유지([ADR 0018](docs/adr/0018-other-model-review-option.md))
 - `design-talk.yml`: SPEC-007 측정용(설계 단계 두 모델 비교·대화). 수동 실행이나 PR 라벨로 시작하고 소유자만 돌릴 수 있으며 `CLAUDE_CODE_OAUTH_TOKEN` secret을 씀. 재료 artifact가 없어지는 2027-03-24까지 재측정용으로 유지([ADR 0019](docs/adr/0019-no-agent-talk-in-design.md))
 

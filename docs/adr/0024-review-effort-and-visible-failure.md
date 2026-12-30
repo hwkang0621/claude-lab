@@ -1,6 +1,6 @@
 # 0024 자동 PR 리뷰는 더 깊게 읽고 의심도 적으며, 리뷰를 남기지 못하면 실패한다
 
-- 상태: 제안
+- 상태: 채택 (PR마다 자동으로 돌던 것은 [0025](0025-review-on-request.md)에서 끔)
 - 날짜: 2026-12-31
 - 결정한 사람: Claude 제안 (의미 있는 리뷰를 본 적이 없다는 사용자 질문에서 시작), PR #71의 병합으로 채택
 - 관련: [SPEC-002](../specs/SPEC-002-claude-pr-review.md), [0008](0008-review-reads-whole-diff.md), [0018](0018-other-model-review-option.md), `.github/workflows/claude-review.yml`, `.github/scripts/post_review.py`
