@@ -16,7 +16,7 @@
 ## 목록
 ### Specs
 - [SPEC-001 dev-docs: 로컬 개발 문서 검색 MCP 서버](specs/SPEC-001-dev-docs-mcp.md) (보류, 1단계까지 만들었다가 내림, ADR 0014)
-- [SPEC-002 claude-review: 자동 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨, 결정은 ADR 0008·0024, 4단계 재기 전)
+- [SPEC-002 claude-review: 부를 때 하는 PR 리뷰](specs/SPEC-002-claude-pr-review.md) (구현됨, 결정은 ADR 0008·0024·0025)
 - [SPEC-003 plugin 효과 측정: 켠 것과 끈 것 비교](specs/SPEC-003-plugin-ablation.md) (구현됨, 결정은 ADR 0010, dev-docs와 grep 비교는 ADR 0014, 큰 로그 비교는 ADR 0015)
 - [SPEC-004 tdd-pipeline: 역할을 나눈 agent로 설계, 테스트, 구현, 리뷰까지](specs/SPEC-004-tdd-pipeline.md) (구현됨, 결정은 ADR 0012·0013·0021·0023)
 - [SPEC-005 net-state: 보드의 네트워크 상태를 읽기만 하는 도구](specs/SPEC-005-net-state.md) (확정, 4단계까지 구현)
@@ -48,6 +48,7 @@
 - [0021 tdd-pipeline의 설계 agent와 설계 리뷰 agent는 opus로 돌린다](adr/0021-tdd-pipeline-opus-design-agents.md) (채택)
 - [0022 c-tooling은 방금 고친 줄만 clang-format으로 정리한다](adr/0022-c-tooling-format-changed-lines.md) (채택)
 - [0023 tdd-pipeline은 spec이 바뀌었을 때 사용자 확인을 받는 단계를 선택 사항으로 둔다](adr/0023-tdd-pipeline-confirm-spec.md) (채택)
-- [0024 자동 PR 리뷰는 더 깊게 읽고 의심도 적으며, 리뷰를 남기지 못하면 실패한다](adr/0024-review-effort-and-visible-failure.md) (제안)
+- [0024 자동 PR 리뷰는 더 깊게 읽고 의심도 적으며, 리뷰를 남기지 못하면 실패한다](adr/0024-review-effort-and-visible-failure.md) (채택)
+- [0025 PR 리뷰는 자동으로 돌리지 않고, 부를 때만 한다](adr/0025-review-on-request.md) (채택)
 
 새 ADR은 [`adr/0000-template.md`](adr/0000-template.md)를, 새 spec은 [`specs/0000-template.md`](specs/0000-template.md)를 복사해서 번호를 이어 붙여요.
