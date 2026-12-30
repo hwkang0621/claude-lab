@@ -7,17 +7,25 @@ name: claude-review
 # opened by the owner, and @claude only answers the owner's own comments
 # on issues and PRs that the owner opened.
 #
-# Review (ADR 0008): Claude reads the whole diff from the checkout with git, not a
+# Review (ADR 0008, 0024): Claude reads the whole diff from the checkout with git, not a
 # truncated `gh pr diff`. Opening a PR (or marking it ready) reviews the whole PR;
-# each later push reviews only the new commits. Every run ends with a summary comment
-# that says which range, how many files and lines were read, and what was found,
-# so an empty review can be told apart from a review that read nothing.
+# each later push reviews only the new commits. Claude's last message is the review, and
+# post_review.py posts it with a count of the changed files that were really opened.
+# A run that ends without a review fails, so a green run always has a comment.
+#
+# Measuring (SPEC-002 stage 4): start it by hand with the range of an old PR whose bugs are known.
+# It runs the same review on that commit and posts nothing.
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review]
   issue_comment:
     types: [created]
+  workflow_dispatch:
+    inputs:
+      range:
+        description: "Commits to measure the review on, as BASE...HEAD (full hashes)"
+        required: true
 
 permissions:
   contents: read
@@ -28,11 +36,12 @@ permissions:
 jobs:
   review:
     if: >-
-      github.event_name == 'pull_request' &&
+      github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.actor == github.repository_owner
+      github.event.pull_request.user.login == github.repository_owner))
     runs-on: ubuntu-latest
     steps:
       - name: Check for CLAUDE_CODE_OAUTH_TOKEN
@@ -59,11 +68,22 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
+          MEASURE: ${{ inputs.range }}
         run: |
           set -eu
           range="$BASE_SHA...$HEAD_SHA"
           scope="PR 전체"
-          if [ "$ACTION" = "synchronize" ] && [ -n "$BEFORE_SHA" ] &&
+          # The commit under review may be older than the script that posts the review.
+          cp .github/scripts/post_review.py "$RUNNER_TEMP/"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [[ "$MEASURE" =~ ^[0-9a-f]{40}\.\.\.[0-9a-f]{40}$ ]] || { echo "::error::range is not BASE...HEAD"; exit 1; }
+            range="$MEASURE"
+            scope="측정"
+            git checkout -q --detach "${range##*...}"
+            # Leave only the history the review would have had: later commits hold the fixes.
+            git for-each-ref --format='%(refname)' | xargs -r -n 1 git update-ref --no-deref -d
+            rm -rf .git/logs .git/FETCH_HEAD .git/ORIG_HEAD
+          elif [ "$ACTION" = "synchronize" ] && [ -n "$BEFORE_SHA" ] &&
              git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null &&
              git merge-base --is-ancestor "$BEFORE_SHA" "$HEAD_SHA"; then
             range="$BEFORE_SHA..$HEAD_SHA"
@@ -73,42 +93,60 @@ jobs:
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           echo "Reviewing $range ($scope)"
           git diff --stat "$range" | tail -1
+          git config core.quotePath false
+          git diff --name-only --diff-filter=d "$range" > "$RUNNER_TEMP/changed.txt"
       - uses: anthropics/claude-code-action@v1
+        id: claude
         if: steps.token.outputs.present == 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
-            Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
-            The repository is checked out in the working directory.
+            Review ${{ github.event_name == 'pull_request' && format('pull request #{0}', github.event.pull_request.number) || 'a change' }} in ${{ github.repository }}. The repository is checked out in the working directory.
             Review range: `${{ steps.range.outputs.range }}` (${{ steps.range.outputs.scope }}).
+            Your job is to find bugs this change brings in. An empty review is worth nothing to the author
+            unless you really looked, so spend your effort on the code before you write.
 
-            1. Run `git diff --stat <range>`, then read the change with `git diff <range>`.
-               If the output is long, read it file by file with `git diff <range> -- <path>`
-               until you have read every changed file. Never cut the diff short with head,
-               tail or a line limit, and do not skip files because the PR looks simple or
-               was written by Claude. Read CLAUDE.md, and use Read and Grep on nearby code
-               when a change depends on it.
-            2. Look for problems in the changed lines only:
-               - code that will fail to run, parse or import, or will clearly give wrong results
-               - security problems in the new code
-               - clear breaks of a CLAUDE.md rule (quote the rule)
-               Skip style, naming, missing tests and anything a linter catches.
-               Only report what you have checked and are confident about.
-            3. For each issue, post one inline comment on the changed line with
-               `mcp__github_inline_comment__create_inline_comment` (confirmed: true).
-               Write it in Korean: what is wrong, why, and the fix. Add a suggestion block
-               only when committing it fixes the issue completely.
-            4. Always finish with exactly one summary comment, written in Korean, posted with
-               `gh pr comment ${{ github.event.pull_request.number }} --body '<text>'`
-               (the whole text inside single quotes; line breaks are fine). It starts with `## 자동 리뷰`
-               and says: the range and scope reviewed, how many files and lines you read
-               (from --stat), how many issues you posted and on which files, or
-               "문제 없음" when there are none, and anything you could not check.
-               End it with a line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+            1. Read all of it. Run `git diff --stat <range>`, then `git diff <range>`. When the output is long,
+               go file by file with `git diff <range> -- <path>` until you have read every changed file,
+               tests and data files too. Never cut the diff short with head, tail or a line limit, and do not
+               skip files because the change looks simple or was written by Claude. Read CLAUDE.md.
+            2. For each piece of changed behaviour, open the code that calls it and the code it calls, and ask:
+               what did this do before, and what no longer works? Which input, environment or order of events
+               gives a wrong result? What happens when a step fails half way?
+               Try to break it. You may run the existing tests, or a small command of your own that changes
+               nothing in the repository, to check a suspicion.
+            3. Sort what you find:
+               - 문제: you checked it and it is wrong. A wrong result, a failure to run or parse, a security
+                 problem, something that worked before and now does not, or a clear break of a CLAUDE.md rule
+                 (quote the rule).
+               - 확인 필요: you can name the input or situation that goes wrong and what would happen, but could
+                 not confirm it. Say how to check it. At most five, the costliest first.
+               Code outside the diff counts when this change makes it go wrong. Leave out style, naming,
+               missing tests and anything a linter catches.
+            4. ${{ github.event_name == 'pull_request' && 'For each 문제, post one inline comment on the changed line with `mcp__github_inline_comment__create_inline_comment` (confirmed: true), in Korean: what is wrong, why, and the fix. Add a suggestion block only when committing it fixes the issue completely. Do not post anything else.' || 'This is a measurement: do not open GitHub, pull requests or anything outside this checkout, and post nothing. Give each 문제 in full in your last message.' }}
+            5. Your last message is the review. A later step posts it, so do not post it yourself. Write it in
+               Korean, starting with the line `## 자동 리뷰`, then these items as a list:
+               - **범위:** the range and scope.
+               - **문제:** one line each with file and line, or "없음".
+               - **확인 필요:** one line each with file and line, the situation, what would happen and how to
+                 check it, or "없음".
+               - **확인하지 못한 것:** files you did not read in full, and what you could not run.
           claude_args: >-
+            --effort high
             --max-turns 60
-            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
+            --max-budget-usd 1.50
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*)${{ github.event_name == 'pull_request' && ',mcp__github_inline_comment__create_inline_comment' || '' }}"
+      - name: Post the review
+        if: steps.token.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python3 -I "$RUNNER_TEMP/post_review.py" --execution-file "$EXECUTION_FILE" \
+            --files "$RUNNER_TEMP/changed.txt" ${PR:+--pr "$PR"}
 
   mention:
     if: >-
