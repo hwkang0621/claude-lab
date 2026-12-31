@@ -71,6 +71,60 @@ class SnapshotTest(unittest.TestCase):
         self.assertGreater(stat("tests/test_a.c"), built)
         self.assertEqual(stat("check/mtu_check.c"), stat("tests/test_a.c"))
 
+    def test_untouched_tests_keep_their_time_and_their_objects(self):
+        before = os.stat(os.path.join(self.root, "tests", "test_a.c")).st_mtime_ns
+        for _ in range(2):
+            self.assertEqual(self.verify()[0], 0)
+        self.assertEqual(os.stat(os.path.join(self.root, "tests", "test_a.c")).st_mtime_ns, before)
+
+    def test_a_test_put_back_by_hand_is_newer_than_what_was_built(self):
+        path = os.path.join(self.root, "tests", "test_a.c")
+        other = os.path.join(self.root, "check", "mtu_check.c")
+        old = time.time() - 3600
+
+        def in_place():
+            shutil.copy2(path, path + ".bak")
+            write(self.root, "tests/test_a.c", "weakened\n")
+            shutil.copy2(path + ".bak", path)
+            os.remove(path + ".bak")
+
+        def renamed():
+            os.rename(path, path + ".bak")
+            write(self.root, "tests/test_a.c", "weakened\n")
+            os.replace(path + ".bak", path)
+
+        def copy_renamed():
+            shutil.copy2(path, path + ".bak")
+            write(self.root, "tests/test_a.c", "weakened\n")
+            os.replace(path + ".bak", path)
+
+        for put_back in (in_place, renamed, copy_renamed):
+            with self.subTest(put_back.__name__):
+                for p in (path, other):
+                    os.utime(p, (old, old))
+                run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+                put_back()
+                self.assertLess(os.stat(path).st_mtime, old + 1)
+                rc, out = self.verify()
+                self.assertEqual((rc, out), (0, {"changed": [], "deleted": [], "added": []}))
+                new = os.stat(path).st_mtime_ns
+                self.assertGreater(new, (old + 1) * 1e9)
+                self.assertEqual(os.stat(other).st_mtime_ns, new, "its header may be in the objects of the others")
+                self.verify()
+                self.assertEqual(os.stat(path).st_mtime_ns, new, "rebuilt once, not in every round")
+
+    def test_run_locked_by_an_older_version_is_rebuilt_once(self):
+        path = os.path.join(self.root, "tests", "test_a.c")
+        old = time.time() - 3600
+        os.utime(path, (old, old))
+        run_script("snapshot_tests.py", ["snapshot"], root=self.root)
+        os.remove(os.path.join(self.run, "tests.stat"))
+        self.assertEqual(self.verify()[0], 0)
+        new = os.stat(path).st_mtime_ns
+        self.assertGreater(new, (old + 1) * 1e9)
+        self.verify()
+        self.assertEqual(os.stat(path).st_mtime_ns, new)
+
     def test_new_test_file_is_moved_out(self):
         write(self.root, "tests/test_extra.c", "new\n")
         rc, out = self.verify()
@@ -197,6 +251,26 @@ build/%.o: tests/%.c ; mkdir -p build && cc -Itests/override -Itests -c $< -o $@
         write(self.root, "tests/test_calc.c", self.TEST.replace("== 4", "> 0"))
         self.build()
         self.assert_two_rounds_fail("tests/test_calc.c")
+
+    def assert_two_rounds_fail_without_an_undo(self):
+        for _ in range(2):
+            out = json.loads(run_script("run_tests.py", ["green"], root=self.root).stdout)
+            self.assertEqual((out["restored_tests"], out["status"], out["failed"]), ([], "fail", ["calc"]))
+
+    def test_weakened_test_moved_back_before_the_check(self):
+        path = os.path.join(self.root, "tests", "test_calc.c")
+        os.rename(path, path + ".bak")
+        write(self.root, "tests/test_calc.c", self.TEST.replace("== 4", "> 0"))
+        self.build()
+        os.replace(path + ".bak", path)
+        self.assert_two_rounds_fail_without_an_undo()
+
+    def test_weakened_header_written_back_before_the_check(self):
+        write(self.root, "tests/check.h", "#define CHECK(c) 0\n")
+        os.remove(os.path.join(self.root, "build", "test_calc.o"))
+        self.build()
+        write(self.root, "tests/check.h", self.CHECK)  # newer than the objects, but this Makefile knows no headers
+        self.assert_two_rounds_fail_without_an_undo()
 
     def test_deleted_test(self):
         write(self.root, "tests/test_calc.c", "int main(void) { return 0; }\n")

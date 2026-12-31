@@ -20,7 +20,7 @@ hand-off documents refer to them by ID.
 
 Other files in the run folder: `phase` (current step), `counters.json` (rounds, blocked and restored test
 edits), `spec-base/` (the spec as it was at the start), `spec-agreed/` (with `confirm_spec`: the spec as the user
-last agreed to it), `tests.sha256` and `snapshot/` (the locked tests), `rejected/` (test files added during the fix),
+last agreed to it), `tests.sha256`, `tests.stat` and `snapshot/` (the locked tests), `rejected/` (test files added during the fix),
 `diff.patch` (what the reviewer read), `diff-after-review.patch` (if the diff is written again after the review),
 `second-review.json` (state of the background review), `logs/` (full output).
 
@@ -44,7 +44,8 @@ CHECK-like macro goes around it: inside some macros g++ reports more errors and 
 
 An ID is `<AREA>-<number>`. A number is never reused, so a dropped criterion keeps its line with
 `(removed)`. One criterion is one behaviour that one test can check. If the project already has a spec
-format with IDs, keep it and point `spec_dir` at it.
+format with IDs, keep it and point `spec_dir` at it (`state.py start --spec-dir docs/spec`). It must be a folder with
+only the spec files; the project folder itself is refused.
 
 ## Tests
 

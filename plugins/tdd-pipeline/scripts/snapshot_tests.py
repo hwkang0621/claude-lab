@@ -4,8 +4,9 @@
     snapshot_tests.py snapshot   after the red check: hash every test file and keep a copy
     snapshot_tests.py verify     after each implementation round: put back changed or deleted tests,
                                  move new test files out to .tdd/<run>/rejected/; exit 1 if anything changed.
-                                 Then every locked test gets a new modification time, so the build tool
-                                 rebuilds what it made from the changed ones
+                                 Then, or when a test was changed and already put back, every locked test gets
+                                 a new modification time, so the build tool rebuilds what it made from the
+                                 changed ones
 
 Test files are those listed in 03-tests.md (test_files) plus every file that matches the run's test
 patterns (00-task.md test_patterns, default tests/**, test_*.c, *_test.c, *_test.cc), leaving out build
@@ -24,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tddlib  # noqa: E402
 
 HASH_FILE = "tests.sha256"
+STAT_FILE = "tests.stat"
 COPY_DIR = "snapshot"
 
 
@@ -93,6 +95,31 @@ def read_hashes(run):
     return hashes
 
 
+def file_id(path):
+    """What tells that PATH was written, replaced or renamed since, even when its content and modification time are
+    the old ones again: the change time, which no copy or move can bring back, and the inode. Of a link, both files."""
+    return [n for st in (os.lstat(path), os.stat(path)) for n in (st.st_ctime_ns, st.st_ino)]
+
+
+def record_ids(root, run, rels):
+    with open(os.path.join(run, STAT_FILE), "w", encoding="utf-8") as f:
+        json.dump({rel: file_id(os.path.join(root, rel)) for rel in rels}, f)
+
+
+def was_touched(root, run, rels):
+    """Whether one of the locked files RELS, whose content is as it was, may have been something else in between.
+
+    Always yes on Windows, where the change time is the time the file was made, and for a run without the record."""
+    if os.name != "posix":
+        return True
+    try:
+        with open(os.path.join(run, STAT_FILE), encoding="utf-8") as f:
+            ids = json.load(f)
+    except (OSError, ValueError):
+        return True
+    return any(ids.get(rel) != file_id(os.path.join(root, rel)) for rel in rels)
+
+
 def snapshot(root, run):
     files = test_files(root, run)
     copy_root = os.path.join(run, COPY_DIR)
@@ -107,6 +134,7 @@ def snapshot(root, run):
         lines.append("%s  %s\n" % (sha256(src), rel))
     with open(os.path.join(run, HASH_FILE), "w", encoding="utf-8") as f:
         f.writelines(lines)
+    record_ids(root, run, files)
     return {"files": len(files), "hash_file": tddlib.rel_to_root(os.path.join(run, HASH_FILE), root)}
 
 
@@ -133,7 +161,9 @@ def verify(root, run):
 
     After an undo every locked file counts as modified. The copy brings back the old modification time, and a build
     tool would keep the object it built from the weakened test: the next round would pass without a fix. Touching
-    only the files put back is not enough, since a changed or added header sits in the objects of other tests."""
+    only the files put back is not enough, since a changed or added header sits in the objects of other tests.
+    The same goes for a test that was weakened, built and put back before this check, for example with mv. There is
+    nothing to undo then, so the round is not a failed one, but it must not run what was built from the weak test."""
     if not os.path.exists(os.path.join(run, HASH_FILE)):
         return {"snapshot": "none", "changed": [], "deleted": [], "added": []}
     hashes = read_hashes(run)
@@ -157,8 +187,10 @@ def verify(root, run):
             shutil.move(os.path.join(root, rel), dst)
     n = len(changed) + len(deleted) + len(added)
     if n:
-        mark_modified(root, sorted(hashes))
         tddlib.bump(run, "restored_test_files", n)
+    if hashes and (n or was_touched(root, run, hashes)):
+        mark_modified(root, sorted(hashes))
+        record_ids(root, run, hashes)
     return {"changed": changed, "deleted": deleted, "added": added}
 
 

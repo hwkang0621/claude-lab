@@ -16,6 +16,7 @@ A refused call exits 2 with the reason on stderr, which Claude Code shows to the
 checked this way; snapshot_tests.py verify is the last line of defence after every round.
 """
 import os
+import re
 import shlex
 import sys
 
@@ -28,12 +29,20 @@ OWN_DOC = {"designer": "01-design.md", "test-writer": "03-tests.md", "implemente
 LOCK_PHASES = ("implement", "green", "fix")
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")", "\n"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
+# One shell operator, the longest first. (( and )) stay whole: they are arithmetic, not commands.
+OPERATOR = re.compile(r"&>>|<<<|&&|\|\||;;|\|&|&>|>>|>\||>&|<&|<>|<<|\(\(|\)\)|[;&|()<>]")
 
 TEST_LOCKED = ("Test files are locked in this step: {path} was written by the test step and checked red. "
                "Change the source, not the tests. If you think a test is wrong, explain why in 04-impl.md and stop.")
 SPEC_WAITS = ("The user has not confirmed the spec change yet, so {path} cannot be written. The main session goes on "
               "with spec_confirm.py show.")
 ANSWER_ONLY = "Only the user's answer to the spec question changes what counts as confirmed. Ask with AskUserQuestion."
+
+# The start of a here-document: the dash of <<- and the word that ends it.
+HEREDOC = re.compile(r"<<(-?)[ \t]*((?:'[^'\n]*'|\"[^\"\n]*\"|\\.|[^\s;&|()<>'\"\\])+)")
+QUOTED = re.compile(r"'[^']*'?")
+ANSI_QUOTED = re.compile(r"'(?:\\.|[^'\\])*'?", re.S)  # $'it\'s'
+SHELL_READS = re.compile(r"(?:^|[\s;&|(/])(?:ba|da|k|z)?sh(?:\s+-\S*)*\s*$")
 
 
 def check(rel, role, phase, run, spec_dir, via_bash):
@@ -74,7 +83,64 @@ def check_confirm(rel, root, run):
     return None
 
 
+def one_line(command):
+    """COMMAND with ` ; ` for each line break that ends a command, and without comments and here-document texts.
+
+    A line break inside quotes is text, and one behind a backslash joins two lines. `"$(...)"` holds commands with
+    quotes of their own. The text of a here-document stays when a shell reads it, and when its end is missing, since
+    `1<<2` is none."""
+    out, inside, texts = [], [], []  # inside: the open `"` and `(`; texts: here-documents that begin on the next line
+    i = line = 0  # line: where the current one begins in out
+    while i < len(command):
+        c = command[i]
+        quoted = inside[-1:] == ['"']
+        if c == "\\":
+            if command[i + 1:i + 2] != "\n":
+                out.append(command[i:i + 2])
+            i += 2
+            continue
+        if c == '"' and quoted or c == ")" and inside[-1:] == ["("]:
+            inside.pop()
+        elif c == '"' or c == "(" and (not quoted or command[i - 1:i] == "$"):
+            inside.append(c)
+        elif quoted:
+            pass
+        elif c == "'":
+            m = (ANSI_QUOTED if command[i - 1:i] == "$" else QUOTED).match(command, i)
+            out.append(m.group())
+            i = m.end()
+            continue
+        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            end = command.find("\n", i)
+            i = len(command) if end < 0 else end
+            continue
+        elif command.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            continue
+        elif command.startswith("<<", i):
+            m = HEREDOC.match(command, i)
+            if m and not SHELL_READS.search("".join(out[line:])):
+                texts.append((m.group(1), re.sub(r"[\"'\\]", "", m.group(2))))
+            out.append(m.group() if m else "<<")
+            i += len(out[-1])
+            continue
+        elif c == "\n":
+            i += 1
+            for dash, end in texts:
+                m = re.compile(r"^%s%s\r?$" % (r"\t*" if dash else "", re.escape(end)), re.M).search(command, i)
+                i = min(m.end() + 1, len(command)) if m else i
+            texts = []
+            out.append(" ; ")
+            line = len(out)
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def split_commands(command):
+    command = one_line(command)
     lex = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
     lex.whitespace_split = True
     lex.commenters = ""
@@ -82,6 +148,8 @@ def split_commands(command):
         tokens = list(lex)
     except ValueError:
         tokens = command.split()
+    # shlex gives operators written without a space between them as one token, such as `;>` or `)&&`.
+    tokens = [t for tok in tokens for t in (OPERATOR.findall(tok) if tok and not tok.strip(";&|()<>") else [tok])]
     cmds, cur = [], []
     for tok in tokens:
         if tok in SEPARATORS:
@@ -93,6 +161,23 @@ def split_commands(command):
     if cur:
         cmds.append(cur)
     return cmds
+
+
+def perl_in_place(args):
+    """Whether perl gets its -i switch, alone or in a group like -pi. In -Mstrict and -Ilib the i is part of a value."""
+    args = list(args)
+    while args:
+        arg = args.pop(0)
+        if not arg.startswith("-") or arg in ("-", "--"):
+            return False  # the script; what follows is for it
+        for n, c in enumerate(arg[1:], 2):
+            if c == "i":
+                return True
+            if c in "eEI" and n == len(arg) and args:
+                args.pop(0)  # the value is the next word
+            if c in "eEIMmCdDFVx":
+                break  # the rest of the word is a value
+    return False
 
 
 def bash_targets(command, root):
@@ -134,7 +219,7 @@ def bash_targets(command, root):
                                    (a.startswith("-") and not a.startswith("--") and "i" in a[1:]) for a in rest):
             for a in plain:
                 add(a, base)
-        elif name == "perl" and any(a.startswith("-") and "i" in a[1:] for a in rest):
+        elif name == "perl" and perl_in_place(rest):
             for a in plain:
                 add(a, base)
         elif name in ("tee", "rm", "truncate", "unlink", "shred", "touch"):

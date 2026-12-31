@@ -97,6 +97,61 @@ class StateTest(unittest.TestCase):
                        stdin={"tool_name": "Edit", "tool_input": {"file_path": os.path.join(self.root, "test/net/timer.cc")}})
         self.assertEqual(r.returncode, 2, out)
 
+    def test_setting_that_is_not_utf8_is_refused(self):
+        for name, args in (("test-patterns", []), ("mode", []), ("confirm-spec", []),
+                           ("second-reviewer", ["--mode", "reviewed"])):
+            for data in ("# \uc2dc\ud5d8\ntest/**\n".encode("cp949"), "on\n".encode("utf-16")):
+                with self.subTest(name=name, data=data):
+                    path = write(self.root, ".tdd/" + name, "")
+                    with open(path, "wb") as f:
+                        f.write(data)
+                    r = run_script("state.py", ["start", "--goal", "g"] + args, root=self.root)
+                    self.assertEqual((r.returncode, r.stderr), (2, ""))
+                    self.assertIn(".tdd/%s is not UTF-8" % name, json.loads(r.stdout)["error"])
+                    self.assertIsNone(tddlib.current_run(self.root))
+                    os.remove(path)
+
+    def test_settings_with_a_byte_order_mark(self):
+        write(self.root, ".tdd/mode", "\ufefflean\n")
+        write(self.root, ".tdd/confirm-spec", "\ufeffon\n")
+        out = self.start("--goal", "g")
+        self.assertEqual((out["mode"], out["confirm_spec"]), ("lean", True))
+
+    def test_spec_dir_that_holds_the_run_state_is_refused(self):
+        for i, spec_dir in enumerate((".", "./", "", "..", "specs/..", "{project}", ".tdd", "../link")):
+            with self.subTest(spec_dir=spec_dir):
+                project = os.path.join(self.root, str(i), "project")
+                write(project, "specs/mtu.md", "- MTU-001: x\n")
+                if spec_dir == "../link":
+                    os.symlink("project", os.path.join(self.root, str(i), "link"))
+                r = run_script("state.py", ["start", "--goal", "g", "--spec-dir", spec_dir.format(project=project)],
+                               root=project)
+                self.assertEqual((r.returncode, r.stderr[-200:]), (2, ""))
+                self.assertIn("--spec-dir", json.loads(r.stdout)["error"])
+                self.assertFalse(os.path.exists(os.path.join(project, ".tdd")), "nothing is left behind")
+
+    def test_spec_dir_is_written_as_seen_from_the_project(self):
+        write(self.root, "docs/spec/mtu.md", "- MTU-001: x\n")
+        for spec_dir, expected in (("./specs", "specs"), ("specs/", "specs"), ("docs/../specs", "specs"),
+                                   (os.path.join(self.root, "docs", "spec"), "docs/spec"), ("./new", "new")):
+            with self.subTest(spec_dir=spec_dir):
+                run = os.path.join(self.root, self.start("--goal", "g", "--mode", "locked", "--spec-dir", spec_dir)["run_dir"])
+                self.assertEqual(tddlib.read_doc(os.path.join(run, "00-task.md"))["spec_dir"], expected)
+                for path, rc in ((expected + "/mtu.md", 0), ("src/mtu.c", 2)):
+                    r = run_script("guard_tests.py", root=self.root,
+                                   stdin={"tool_name": "Write", "agent_type": "tdd-pipeline:designer",
+                                          "tool_input": {"file_path": os.path.join(self.root, path)}})
+                    self.assertEqual(r.returncode, rc, path + r.stderr)
+
+    def test_spec_dir_outside_the_project_still_works(self):
+        project = os.path.join(self.root, "project")
+        write(project, "src/mtu.c", "int x;\n")
+        r = run_script("state.py", ["start", "--goal", "g", "--spec-dir", "../specs"], root=project)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        run = os.path.join(project, json.loads(r.stdout)["run_dir"])
+        self.assertEqual(read(run, "spec-base/mtu.md"), "- MTU-001: x\n")
+        self.assertEqual(json.loads(run_script("spec_trace.py", root=project).stdout)["uncovered"], ["MTU-001"])
+
     def test_bad_mode_is_rejected(self):
         r = run_script("state.py", ["start", "--goal", "x", "--mode", "fast"], root=self.root)
         self.assertNotEqual(r.returncode, 0)

@@ -55,7 +55,7 @@ QUOTED = re.compile(r"[`'\u2018\"]([^`'\u2018\u2019\"]*)['\u2019\"]")
 ERROR_AT = re.compile(r"^(.+?):(\d+):(\d+): error: (.*)")
 SOURCE_AT = re.compile(r"^\s*(\d+) \| (.*)")  # g++ 9 and later print the source line below an error
 MACRO_AT = re.compile(r"^(.+?):(\d+):(\d+): note: in expansion of macro ")
-FOLLOW_UP = re.compile(r"expected |qualified-id in declaration before ")
+SYNTAX_ERROR = re.compile(r"expected |qualified-id in declaration before ")
 MACRO_FOLLOW_UP = "expected primary-expression before '(' token"
 NOT_CODE = re.compile(
     r"(?P<number>(?<!\w)\d(?:'?\w)*)"  # 1'000 is no character literal
@@ -73,7 +73,8 @@ OTHER_PROBLEM = re.compile(
     r"|Use of uninitialised value|Syscall param |Source and destination overlap|Jump to the invalid address"
     r"|Argument '\w+' of function|.* (?:definitely|possibly) lost in loss record|Possible data race))"
 )
-FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
+FIRST_PROBLEM = re.compile(r"(\berror:|\bFAIL\b|(?<![-/\w])fail(?:ed|ures?)\b(?!\.\w)|\bnot ok\b|\bAssertion\b|\bAbort(?:ed)?\b|\bSegmentation\b|\btimed out\b)", re.I)
+NO_FAILURES = re.compile(r"\b0 (?:\w+ )?fail(?:ed|ures?)\b|\bfail(?:ed|ures?)\s*[:=]\s*0\b", re.I)
 
 
 def command_error(run):
@@ -176,10 +177,13 @@ def bare_name(function):
 
 
 def names_any(line, functions):
-    """Whether the message of an error LINE quotes one of FUNCTIONS.
+    """Whether the message of an error LINE is about one of FUNCTIONS: it quotes the name and is no syntax error.
 
-    The path in front does not count: tests/test_stop.cc is no reason to accept a syntax error in that file."""
+    The path in front does not count: tests/test_stop.cc is no reason to accept a syntax error in that file. Neither
+    is `expected ';' before 'stop'`, which quotes the word where the syntax broke, whatever it names."""
     message = MESSAGE_START.split(line, maxsplit=1)[-1]
+    if SYNTAX_ERROR.match(message):
+        return False
     return any(set(re.findall(r"\w+", quoted)) & functions for quoted in QUOTED.findall(message))
 
 
@@ -284,7 +288,7 @@ def follow_up_errors(lines, functions):
             index = text_index(source, int(place.group(3)), width)
             if index is None:
                 continue
-            if at and FOLLOW_UP.match(at.group(4)) and (
+            if at and SYNTAX_ERROR.match(at.group(4)) and (
                     opening < index <= closing
                     or index > paren and code[index:index + 1] == ")" and not code[paren + 1:index].strip()):
                 found.add(i)
@@ -323,7 +327,7 @@ def excerpt(out):
     # Prefer real failure, compiler or make lines over loose "error" words (e.g. -Werror, error.c).
     idx = next((i for i, l in enumerate(lines) if is_strong_problem(l)), None)
     if idx is None:
-        idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(l)), None)
+        idx = next((i for i, l in enumerate(lines) if FIRST_PROBLEM.search(NO_FAILURES.sub("", l))), None)
     if idx is None:
         return lines[max(0, len(lines) - EXCERPT_LINES):]
     start = max(0, idx - 10)

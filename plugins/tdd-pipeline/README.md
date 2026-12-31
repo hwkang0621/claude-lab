@@ -143,14 +143,18 @@ list replaces the defaults**, so repeat the ones you still need. It is read when
 - `*_test.cpp`: files of that name in any folder.
 - `src/*/check_*.c`: a path from the project folder; `*` also matches `/`.
 
-A pattern that could never match, such as `test/` or `/test/**`, stops the start with the reason.
+A pattern that could never match, such as `test/` or `/test/**`, stops the start with the reason. So does a file that is
+not UTF-8, here and for the other files under `.tdd/`: `>` in Windows PowerShell 5.1 writes UTF-16.
 
 **Let git ignore the build folder** (`.gitignore` or `.git/info/exclude`). `test/**` also matches `build/test/`, and
 files git ignores are left out. Otherwise the text files a build writes there, such as those of CMake, are locked as
 tests and the next build fails the round.
 
 If a test was changed during the fix anyway, it is put back and every locked file gets a new modification time. The
-next build then compiles all tests again, once, so that nothing built from the changed test is left.
+next build then compiles all tests again, once, so that nothing built from the changed test is left. A test that was
+changed, built and already put back by hand, for example with `mv`, is noticed by its change time and gets the same
+rebuild; the round itself then does not count as failed. On Windows every round rebuilds the tests, since that time is
+not available there.
 
 ## New functions and C++ methods
 

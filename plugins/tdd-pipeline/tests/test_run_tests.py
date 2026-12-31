@@ -173,6 +173,17 @@ class ClassifyCppTest(unittest.TestCase):
         self.assertEqual(run_tests.classify_red(out, ["stop"]), "build-error")
         self.assertEqual(run_tests.classify_red(out.splitlines()[0], ["stop"]), "yes")
 
+    def test_syntax_error_that_quotes_the_new_name_is_a_build_error(self):
+        missing = "t.cc:3:5: error: 'class Timer' has no member named 'stop'\n"
+        for message in ("expected ';' before 'stop'", "expected initializer before 'stop'",
+                        "expected '=', ',', ';', 'asm' or '__attribute__' before 'stop'",
+                        "expected \u2018;\u2019 before \u2018stop\u2019", "qualified-id in declaration before 'stop'"):
+            with self.subTest(message=message):
+                self.assertEqual(run_tests.classify_red(missing + "t.cc:9:3: error: " + message, ["stop"]), "build-error")
+        missing = "t.c:3:5: error: implicit declaration of function 'stop' [-Werror=implicit-function-declaration]\n"
+        self.assertEqual(run_tests.classify_red(missing + "t.c:9:3: error: expected ';' before 'stop'", ["stop"]),
+                         "build-error")
+
     def test_part_of_another_word_does_not_hide_an_error(self):
         out = ("t.c:3:5: error: implicit declaration of function 'set' [-Werror=implicit-function-declaration]\n"
                "t.c:4:5: error: 'struct s' has no member named 'offset'")
@@ -277,6 +288,7 @@ class ClassifyCppTest(unittest.TestCase):
             "net::Timer t; EXPECT_TRUE(t.halt<int>(1)) int y;",
             "net::Timer t; EXPECT_TRUE(t.halt<int>(1)); EXPECT_TRUE(+);",
             "net::Timer t; t.halt<int>(1); int y = (*)(1);",
+            "int halt = 1; net::Timer t; t.halt<int>(1); return 1 halt;",  # a syntax error that quotes the name
             "const char *s = \"\"; net::Timer t; EXPECT_TRUE(s[0] == ')' && t.halt<int>(1)); EXPECT_TRUE(());",
             "net::Timer t; CHECK(t.halt<int>(1));",                 # g++ loses its place up to the end of the macro
         ]
@@ -313,6 +325,7 @@ class ClassifyCppTest(unittest.TestCase):
             ("Timer r; return r.declared();", "Timer::declared", "yes"),
             ("Timer r; return r.stopAll() + r.stopAl();", "stopAll", "build-error"),
             ("Timer r; return r.stop(1);", "stop", "build-error"),  # changed arguments: not a new function
+            ("Timer r; int stopAll = 1; r.stopAll(); return 1 stopAll;", "stopAll", "build-error"),  # a missing ;
         )
         env = dict(os.environ, LC_ALL="C")
         with tempfile.TemporaryDirectory() as d:
@@ -445,6 +458,21 @@ class ExcerptTest(unittest.TestCase):
                  + ["make: *** [Makefile:10: all] Error 2"])
         got = run_tests.excerpt("\n".join(lines))
         self.assertIn("src/a.c:10:5: error: bad token", got)
+
+    def test_keeps_a_summary_that_is_the_only_failure_line(self):
+        for line in ("3 tests FAILED", "Tests failed: 3", "Failure in test_mtu", "1 test failed.", "9 passed, 1 failed",
+                     "10 failures"):
+            with self.subTest(line=line):
+                lines = (self._build_noise() + ["0 tests failed", "Failures: 0", "ctest --output-on-failure",
+                                                "cc -c lib/failed.c -o lib/failed.o"]
+                         + self._build_noise() + [line] + ["note %d" % i for i in range(60)])
+                got = run_tests.excerpt("\n".join(lines))
+                self.assertIn(line, got)
+                self.assertNotIn("0 tests failed", got)
+
+    def test_named_failure_comes_before_a_summary(self):
+        lines = ["1 of 9 groups failed"] + self._build_noise() + ["FAIL: test_mtu"]
+        self.assertIn("FAIL: test_mtu", run_tests.excerpt("\n".join(lines)))
 
     def _asan_report(self):
         """The shape of a real report: the error line, short stacks, then a long shadow memory dump."""
